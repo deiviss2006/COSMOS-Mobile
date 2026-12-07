@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  COSMOS Mobile es una experiencia científica nativa en español para Android físico.
+  Incluye un centro de expedición, un explorador 3D, herramientas científicas y COSMOS Odyssey.
+  La primera distribución funciona principalmente sin conexión, sin backend ni WebView.
+  La raíz contiene docs/ y openspec/. La futura aplicación Expo vive en mobile/.
+  La referencia de partida es docs/phase-01-technical-exploration.md.
+  Expo SDK 58, React Native, TypeScript estricto y Expo Router son la base candidata.
+  El lockfile, los diagnósticos de Expo y el dispositivo acreditan la compatibilidad real.
+  El catálogo conserva identificadores, unidades, precisión, fuentes y estados de verificación.
+  Cada recurso distribuido conserva su procedencia, licencia y transformaciones.
+  COSMOS Web se consulta en modo lectura. El APK lleva sus propios recursos locales.
+  La selección del motor de Odyssey requiere ensayos comparables en Android y aprobación.
+  Redactar en español y conservar en inglés encabezados y palabras estructurales de OpenSpec.
+
+rules:
+  proposal:
+    - Explicar el problema, las capacidades afectadas y los límites del cambio.
+  design:
+    - Identificar módulos, versiones candidatas, alternativas, riesgos y forma de verificarlos.
+    - Para decisiones de plataforma, distinguir Expo Go, development build y APK preview.
+  specs:
+    - Expresar cada requisito con SHALL y al menos un Scenario observable con WHEN y THEN.
+    - Cubrir arranque sin red, recuperación, accesibilidad o trazabilidad cuando afecten al comportamiento.
+  tasks:
+    - Enlazar cada grupo de tareas con los requisitos y la evidencia que permite darlo por terminado.
+    - Separar las comprobaciones automáticas de las que requieren un binario y un teléfono físico.
+
+operations:
+  apply:
+    guidance:
+      - Esperar la aprobación explícita del cambio antes de implementar.
+      - Respetar la autorización específica para nuevas Skills, commits, push y compilaciones remotas.
+  archive:
+    guidance:
+      - Archivar únicamente cambios completos, con validación estricta y evidencias de aceptación.
