@@ -6,7 +6,9 @@ export const color = {
   panel: '#101827',
   panelPressed: '#18253D',
   orbit: '#4777FF',
+  orbitLine: '#4777FF66',
   ice: '#63D8FF',
+  star: '#E8EDF5',
   text: '#E8EDF5',
   muted: '#B3C3D6',
   line: '#344259',
@@ -32,6 +34,22 @@ export const space = {
   lg: 24,
   xl: 40,
   xxl: 56,
+  hero: 72,
+} as const;
+
+export const typeScale = {
+  micro: 10,
+  label: 12,
+  body: 16,
+  subtitle: 24,
+  title: 38,
+  display: 48,
+} as const;
+
+export const layout = {
+  maxContentWidth: 640,
+  pageGutter: space.lg,
+  minimumTouchTarget: 48,
 } as const;
 
 export const styles = StyleSheet.create({
@@ -46,7 +64,7 @@ export const styles = StyleSheet.create({
     paddingBottom: space.xl,
     gap: space.lg,
     width: '100%',
-    maxWidth: 640,
+    maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
   },
 
@@ -63,27 +81,27 @@ export const styles = StyleSheet.create({
     color: color.ice,
     fontFamily: font.mono,
     letterSpacing: 1.6,
-    fontSize: 11,
+    fontSize: typeScale.label,
   },
 
   codeMuted: {
     color: color.muted,
     fontFamily: font.mono,
     letterSpacing: 1.4,
-    fontSize: 11,
+    fontSize: typeScale.label,
   },
 
   label: {
     color: color.muted,
     fontFamily: font.monoMedium,
     letterSpacing: 1.8,
-    fontSize: 11,
+    fontSize: typeScale.label,
   },
 
   title: {
     color: color.text,
     fontFamily: font.bold,
-    fontSize: 38,
+    fontSize: typeScale.title,
     lineHeight: 44,
     letterSpacing: -1.8,
   },
@@ -91,7 +109,7 @@ export const styles = StyleSheet.create({
   display: {
     color: color.text,
     fontFamily: font.bold,
-    fontSize: 48,
+    fontSize: typeScale.display,
     lineHeight: 54,
     letterSpacing: -2.5,
   },
@@ -99,14 +117,14 @@ export const styles = StyleSheet.create({
   subtitle: {
     color: color.text,
     fontFamily: font.semibold,
-    fontSize: 24,
+    fontSize: typeScale.subtitle,
     lineHeight: 30,
   },
 
   body: {
     color: color.muted,
     fontFamily: font.regular,
-    fontSize: 16,
+    fontSize: typeScale.body,
     lineHeight: 25,
   },
 
@@ -143,7 +161,7 @@ export const styles = StyleSheet.create({
   },
 
   action: {
-    minHeight: 56,
+    minHeight: layout.minimumTouchTarget + space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

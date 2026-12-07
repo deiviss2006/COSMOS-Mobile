@@ -8,9 +8,9 @@ describe('pantalla de Créditos (4.1)', () => {
     expect(screen.getByRole('header', { name: 'Créditos' })).toBeOnTheScreen();
     for (const r of resources) {
       expect(screen.getByRole('header', { name: r.title })).toBeOnTheScreen();
-      expect(screen.getByText(r.author)).toBeOnTheScreen();
-      expect(screen.getByText(r.origin)).toBeOnTheScreen();
-      expect(screen.getByText(r.terms)).toBeOnTheScreen();
+      expect(screen.getAllByText(r.author).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(r.origin).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(r.terms).length).toBeGreaterThan(0);
     }
   });
 });

@@ -8,15 +8,40 @@ type Props = { label: string; children: ReactNode };
 export function InstrumentFrame({ label, children }: Props) {
   return (
     <View style={frame.root}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={frame.header}>
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={frame.header}
+      >
         <Text style={frame.label}>{label}</Text>
       </View>
       <View style={frame.body}>
         {children}
-        <View pointerEvents="none" style={[frame.corner, frame.topLeft]} />
-        <View pointerEvents="none" style={[frame.corner, frame.topRight]} />
-        <View pointerEvents="none" style={[frame.corner, frame.bottomLeft]} />
-        <View pointerEvents="none" style={[frame.corner, frame.bottomRight]} />
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[frame.corner, frame.topLeft]}
+        />
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[frame.corner, frame.topRight]}
+        />
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[frame.corner, frame.bottomLeft]}
+        />
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[frame.corner, frame.bottomRight]}
+        />
       </View>
     </View>
   );

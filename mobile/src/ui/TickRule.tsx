@@ -6,7 +6,12 @@ const TICKS = 41;
 // Regla de marcas de instrumento. Es decorativa y no se anuncia con lectores de pantalla.
 export function TickRule() {
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={rule.row}>
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={rule.row}
+    >
       {Array.from({ length: TICKS }, (_, i) => (
         <View key={i} style={[rule.tick, i % 10 === 0 ? rule.major : i % 5 === 0 ? rule.mid : null]} />
       ))}

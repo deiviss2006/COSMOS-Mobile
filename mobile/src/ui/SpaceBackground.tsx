@@ -12,22 +12,49 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { color } from '../design/theme';
+import { useMotionPreference } from './MotionPreference';
+import { useAnimationActive } from './useAnimationActive';
 
-const stars = Array.from({ length: 90 }, (_, index) => ({
+const stars = Array.from({ length: 64 }, (_, index) => ({
   id: index,
   x: (index * 137.508 + 13) % 100,
   y: (index * 73.719 + 7) % 100,
-  size: index % 9 === 0 ? 2.5 : index % 3 === 0 ? 1.5 : 1,
+  size: index % 13 === 0 ? 2.5 : index % 4 === 0 ? 1.5 : 1,
   opacity: 0.2 + ((index * 17) % 65) / 100,
+  depth: index % 3,
 }));
 
-export function SpaceBackground() {
-  const glow = useSharedValue(0.4);
+type Props = {
+  active?: boolean;
+};
+
+export function SpaceBackground({ active = true }: Props) {
+  const isActive = useAnimationActive(active);
+  const reduceMotion = useMotionPreference().shouldReduceMotion;
+  const drift = useSharedValue(0);
+  const shimmer = useSharedValue(0.35);
 
   useEffect(() => {
-    glow.value = withRepeat(
-      withTiming(0.85, {
-        duration: 5000,
+    if (!isActive || reduceMotion) {
+      cancelAnimation(drift);
+      cancelAnimation(shimmer);
+      return;
+    }
+
+    drift.value = withRepeat(
+      withTiming(-10, {
+        duration: 18000,
+        easing: Easing.inOut(Easing.sin),
+        reduceMotion: ReduceMotion.System,
+      }),
+      -1,
+      true,
+      undefined,
+      ReduceMotion.System,
+    );
+    shimmer.value = withRepeat(
+      withTiming(0.9, {
+        duration: 5200,
         easing: Easing.inOut(Easing.sin),
         reduceMotion: ReduceMotion.System,
       }),
@@ -37,11 +64,17 @@ export function SpaceBackground() {
       ReduceMotion.System,
     );
 
-    return () => cancelAnimation(glow);
-  }, [glow]);
+    return () => {
+      cancelAnimation(drift);
+      cancelAnimation(shimmer);
+    };
+  }, [drift, isActive, reduceMotion, shimmer]);
 
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glow.value,
+  const driftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: drift.value }],
+  }));
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: shimmer.value,
   }));
 
   return (
@@ -49,38 +82,40 @@ export function SpaceBackground() {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.container}
+      style={background.container}
     >
-      <View style={styles.nebula} />
-      <View style={styles.secondaryNebula} />
+      <View style={background.nebulaNorth} />
+      <View style={background.nebulaSouth} />
+      <View style={background.nebulaRim} />
 
-      {stars.map((star) => (
-        <View
-          key={star.id}
-          style={[
-            styles.star,
-            {
-              left: `${star.x}%`,
-              top: `${star.y}%`,
-              width: star.size,
-              height: star.size,
-              borderRadius: star.size,
-              opacity: star.opacity,
-            },
-          ]}
-        />
-      ))}
+      <Animated.View style={[StyleSheet.absoluteFill, driftStyle]}>
+        {stars.map((star) => (
+          <View
+            key={star.id}
+            style={[
+              background.star,
+              star.depth === 0 && background.nearStar,
+              {
+                left: `${star.x}%`,
+                top: `${star.y}%`,
+                width: star.size,
+                height: star.size,
+                borderRadius: star.size,
+                opacity: star.opacity,
+              },
+            ]}
+          />
+        ))}
+      </Animated.View>
 
-      <Animated.View
-        style={[StyleSheet.absoluteFill, glowStyle]}
-      >
+      <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]}>
         {stars
-          .filter((star) => star.id % 9 === 0)
+          .filter((star) => star.id % 8 === 0)
           .map((star) => (
             <View
               key={star.id}
               style={[
-                styles.brightStar,
+                background.brightStar,
                 {
                   left: `${star.x}%`,
                   top: `${star.y}%`,
@@ -93,18 +128,21 @@ export function SpaceBackground() {
   );
 }
 
-const styles = StyleSheet.create({
+const background = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
     overflow: 'hidden',
     backgroundColor: color.void,
   },
-
   star: {
     position: 'absolute',
-    backgroundColor: '#E8EDF5',
+    backgroundColor: color.star,
   },
-
+  nearStar: {
+    shadowColor: color.ice,
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+  },
   brightStar: {
     position: 'absolute',
     width: 3,
@@ -112,26 +150,35 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: color.ice,
   },
-
-  nebula: {
+  nebulaNorth: {
     position: 'absolute',
-    width: 320,
-    height: 320,
-    borderRadius: 160,
-    top: 100,
-    right: -220,
+    width: 340,
+    height: 340,
+    borderRadius: 170,
+    top: 50,
+    right: -260,
     backgroundColor: '#14264B',
+    opacity: 0.18,
+  },
+  nebulaSouth: {
+    position: 'absolute',
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    bottom: 20,
+    left: -230,
+    backgroundColor: '#24214D',
     opacity: 0.12,
   },
-
-  secondaryNebula: {
+  nebulaRim: {
     position: 'absolute',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    bottom: 80,
-    left: -200,
-    backgroundColor: '#24214D',
-    opacity: 0.1,
+    width: 420,
+    height: 120,
+    borderRadius: 210,
+    top: '39%',
+    left: '12%',
+    borderWidth: 1,
+    borderColor: '#4777FF17',
+    transform: [{ rotate: '-28deg' }],
   },
 });

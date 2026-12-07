@@ -33,6 +33,8 @@ module.exports = {
     return callback();
   },
 
+  useReducedMotion: jest.fn(() => false),
+
   withTiming(value) {
     return value;
   },

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { resourceById, resources } from '../src/assets/catalog';
+import { resourceById, resources, textureByBodyId } from '../src/assets/catalog';
 import { clearResourceDiagnostics, getResourceDiagnostics } from '../src/assets/diagnostics';
 import { Portrait } from '../src/features/expedition/Center';
 
@@ -32,6 +32,16 @@ describe('inventario de recursos (4.1)', () => {
   test('resourceById resuelve «earth» y devuelve undefined para un ID inexistente', () => {
     expect(resourceById('earth')?.title).toBe('Retrato de la Tierra');
     expect(resourceById('no-existe')).toBeUndefined();
+  });
+
+  test('las texturas empaquetadas se asocian a cuerpos y conservan atribución', () => {
+    for (const id of ['sol', 'tierra', 'luna', 'jupiter', 'pluton']) {
+      const texture = textureByBodyId(id);
+      expect(texture).toBeDefined();
+      expect(texture?.source).toBeDefined();
+      expect(texture?.terms.trim().length).toBeGreaterThan(0);
+    }
+    expect(textureByBodyId('cinturon-kuiper')).toBeUndefined();
   });
 });
 
