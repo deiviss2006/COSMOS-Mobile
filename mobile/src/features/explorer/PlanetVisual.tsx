@@ -1,3 +1,6 @@
+import { useAppPreferences } from "../../ui/AppPreferences";
+import { getGraphicsProfile } from "../../design/graphicsProfiles";
+
 
 /* eslint-disable react/no-unknown-property -- R3F scene elements use Three.js properties. */
 
@@ -186,6 +189,12 @@ function PlanetScene({
 }: PlanetSceneProps) {
   const group = useRef<Group>(null);
 
+  const { preferences } = useAppPreferences();
+
+  const profile = getGraphicsProfile(
+    preferences.graphics,
+  );
+
   const time = useRef(0);
 
   const surfaceColor =
@@ -274,7 +283,11 @@ function PlanetScene({
       <group ref={group}>
         <mesh>
           <sphereGeometry
-            args={[1, 64, 48]}
+            args={[
+              1,
+              profile.sphereWidthSegments,
+              profile.sphereHeightSegments,
+            ]}
           />
 
           {holographic ? (
@@ -321,7 +334,7 @@ function PlanetScene({
           >
             <mesh>
               <ringGeometry
-                args={[1.28, 1.53, 96]}
+                args={[1.28, 1.53, profile.ringSegments]}
               />
 
               <meshBasicMaterial
@@ -341,7 +354,7 @@ function PlanetScene({
 
             <mesh>
               <ringGeometry
-                args={[1.58, 1.87, 96]}
+                args={[1.58, 1.87, profile.ringSegments]}
               />
 
               <meshBasicMaterial
@@ -361,7 +374,7 @@ function PlanetScene({
 
             <mesh>
               <ringGeometry
-                args={[1.91, 2.02, 96]}
+                args={[1.91, 2.02, profile.ringSegments]}
               />
 
               <meshBasicMaterial

@@ -1,4 +1,4 @@
-export type MissionRecord = {
+﻿export type MissionRecord = {
   version: 1;
   bestScore: number;
   bestSamples: number;
@@ -40,14 +40,14 @@ export function parseMissionRecord(raw: string | null): RecordLoad {
     if (!(error instanceof SyntaxError)) throw error;
     return {
       record: EMPTY_RECORD,
-      warning: 'El registro local estaba dañado; se inicia un récord vacío.',
+      warning: 'El registro local estaba da├▒ado; se inicia un r├®cord vac├¡o.',
     };
   }
 
   if (!isMissionRecord(value)) {
     return {
       record: EMPTY_RECORD,
-      warning: 'El formato del registro local no es compatible; se inicia un récord vacío.',
+      warning: 'El formato del registro local no es compatible; se inicia un r├®cord vac├¡o.',
     };
   }
 

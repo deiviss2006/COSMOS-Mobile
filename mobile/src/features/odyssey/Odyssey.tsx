@@ -1,579 +1,553 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useOdysseyEngine } from './useOdysseyEngine';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { BossHud } from "./BossHud";
+
+import { AbilityHud } from "./AbilityHud";
+
+import { activateQuantumBlast } from "./simulation";
+
+import { PowerupHud } from "./PowerupHud";
 
 import {
-  useFocusEffect,
-  usePathname,
-} from 'expo-router';
+  settleBattle,
+  getShipSkin,
+  loadProgress,
+  type ShipSkin,
+} from "./progression";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { createUpgradeLevels, type UpgradeLevels } from "./upgrades";
+
+import { useFocusEffect, usePathname, useRouter } from "expo-router";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AppState,
+  BackHandler,
   Pressable,
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+} from "react-native";
 
-import {
-  color,
-  font,
-} from '../../design/theme';
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { FeaturePage } from '../../ui/FeaturePage';
+import { color, font } from "../../design/theme";
+import { useAnimationActive } from "../../ui/useAnimationActive";
+import { useMotionPreference } from "../../ui/MotionPreference";
 
-import { useAnimationActive } from '../../ui/useAnimationActive';
-
-import { useMotionPreference } from '../../ui/MotionPreference';
-
-import { OdysseyScene } from './OdysseyScene';
+import { OdysseyScene } from "./OdysseyScene";
+import { useOdysseyEngine } from "./useOdysseyEngine";
+import { useOdysseyAudio } from "./useOdysseyAudio";
+import { useOdysseyHaptics } from "./useOdysseyHaptics";
 
 import {
   createRun,
-  EXTRACTION_SECONDS,
   pauseRun,
   resumeRun,
   startRun,
-  SHIP_MARGIN,
   type AsteroidRunState,
-} from './simulation';
+} from "./simulation";
 
 import {
   EMPTY_RECORD,
   parseMissionRecord,
   updateMissionRecord,
   type MissionRecord,
-} from './records';
+} from "./records";
 
-const RECORD_KEY =
-  'cosmos.odyssey.asteroid-run.record.v1';
+const RECORD_KEY = "cosmos.odyssey.asteroid-run.record.v1";
+
+const SHIP_MARGIN = 0.12;
 
 /* =========================================
    UTILIDADES
 ========================================= */
 
-function clamp(
-  value: number,
-  min: number,
-  max: number,
-) {
-  return Math.max(
-    min,
-    Math.min(max, value),
-  );
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : String(error);
-}
-
-function statusLabel(
-  status: AsteroidRunState['status'],
-) {
-  switch (status) {
-    case 'ready':
-      return 'LISTA';
-
-    case 'running':
-      return 'EN CURSO';
-
-    case 'paused':
-      return 'PAUSA';
-
-    case 'won':
-      return 'COMPLETADA';
-
-    default:
-      return 'INTERRUMPIDA';
-  }
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
 }
 
 function formatTime(seconds: number) {
-  const value = Math.max(
-    0,
-    Math.ceil(seconds),
-  );
-
-  const minutes = Math.floor(value / 60);
-
-  const remaining = value % 60;
+  const value = Math.max(0, Math.floor(seconds));
 
   return (
-    String(minutes).padStart(2, '0') +
-    ':' +
-    String(remaining).padStart(2, '0')
+    String(Math.floor(value / 60)).padStart(2, "0") +
+    ":" +
+    String(value % 60).padStart(2, "0")
   );
 }
 
 /* =========================================
-   INDICADORES DE NAVEGACIÓN
+   INDICADORES
 ========================================= */
 
 function Meter({
   label,
   value,
+  maxValue = 100,
   tone,
 }: {
   label: string;
   value: number;
+  maxValue?: number;
   tone: string;
 }) {
-  const percentage = clamp(
-    Math.ceil(value),
-    0,
-    100,
-  );
+  const maximum = Math.max(1, maxValue);
 
-  const activeTone =
-    percentage <= 25
-      ? color.danger
-      : tone;
+  const current = clamp(value, 0, maximum);
+
+  const percentage = (current / maximum) * 100;
+
+  const critical = percentage <= 25;
 
   return (
-    <View style={local.meter}>
+    <View
+      style={local.meter}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{
+        min: 0,
+        max: maximum,
+        now: Math.ceil(current),
+      }}
+    >
       <View style={local.meterHeader}>
-        <Text style={local.micro}>
-          {label}
-        </Text>
+        <Text style={local.micro}>{label}</Text>
 
         <Text
           style={[
             local.meterValue,
-            { color: activeTone },
+            critical && {
+              color: color.danger,
+            },
           ]}
         >
-          {percentage}%
+          {Math.ceil(current)}/{maximum}
         </Text>
       </View>
 
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel={label}
-        accessibilityValue={{
-          min: 0,
-          max: 100,
-          now: percentage,
-        }}
-        style={local.meterTrack}
-      >
-        {Array.from(
-          { length: 20 },
-          (_, index) => (
-            <View
-              key={index}
-              style={[
-                local.meterSegment,
-                {
-                  backgroundColor:
-                    index * 5 < percentage
-                      ? activeTone
-                      : '#223148',
-                },
-              ]}
-            />
-          ),
-        )}
+      <View style={local.meterTrack}>
+        <View
+          style={[
+            local.meterFill,
+            {
+              width: `${percentage}%`,
+
+              backgroundColor: critical ? color.danger : tone,
+            },
+          ]}
+        />
       </View>
     </View>
   );
 }
 
-function Hud({
+/* =========================================
+   HUD DE COMBATE
+========================================= */
+
+function BattleHud({
   game,
+  onPause,
 }: {
   game: AsteroidRunState;
+  onPause: () => void;
 }) {
-  const progress = clamp(
-    game.elapsed / EXTRACTION_SECONDS,
-    0,
-    1,
-  );
-
   return (
     <View style={local.hud}>
-      <View style={local.hudHeading}>
-        <Text style={local.hudCode}>
-          COSMOS–01 / TELEMETRÍA
-        </Text>
-
-        <View style={local.liveIndicator}>
-          <View
-            style={[
-              local.dot,
-              {
-                backgroundColor:
-                  game.status === 'running'
-                    ? color.success
-                    : color.muted,
-              },
-            ]}
-          />
-
-          <Text style={local.micro}>
-            {statusLabel(game.status)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={local.stats}>
-        <View style={local.stat}>
-          <Text style={local.micro}>
-            PUNTUACIÓN
-          </Text>
-
-          <Text style={local.score}>
-            {String(game.score).padStart(5, '0')}
-          </Text>
-        </View>
-
-        <View style={local.statDivider} />
+      <View style={local.hudTop}>
+        {/* Puntuación */}
 
         <View style={local.stat}>
-          <Text style={local.micro}>
-            MUESTRAS
-          </Text>
+          <Text style={local.micro}>PUNTOS</Text>
+
+          <Text style={local.statValue}>{game.score}</Text>
+        </View>
+
+        {/* Oleada */}
+
+        <View style={local.stat}>
+          <Text style={local.micro}>OLEADA</Text>
 
           <Text style={local.statValue}>
-            {String(game.samples).padStart(2, '0')}
+            {String(game.combat.wave).padStart(2, "0")}
           </Text>
         </View>
 
-        <View style={local.statDivider} />
+        {/* Monedas */}
 
         <View style={local.stat}>
-          <Text style={local.micro}>
-            EXTRACCIÓN
-          </Text>
+          <Text style={local.micro}>MONEDAS</Text>
 
-          <Text style={local.statValue}>
-            {formatTime(
-              EXTRACTION_SECONDS -
-              game.elapsed,
-            )}
+          <Text style={[local.statValue, { color: "#F2C879" }]}>
+            {game.combat.collectedCoins}
           </Text>
         </View>
+
+        {/* Pausa */}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Pausar misión"
+          disabled={game.status !== "running"}
+          onPress={onPause}
+          style={({ pressed }) => [
+            local.pauseButton,
+
+            pressed && local.pressed,
+
+            game.status !== "running" && local.disabled,
+          ]}
+        >
+          <View style={local.pauseLine} />
+
+          <View style={local.pauseLine} />
+        </Pressable>
       </View>
+
+      {/* Integridad y escudo dinámicos */}
 
       <View style={local.meters}>
         <Meter
-          label="ENERGÍA"
-          value={game.energy}
-          tone={color.ice}
+          label="INTEGRIDAD"
+          value={game.integrity}
+          maxValue={game.maxIntegrity}
+          tone={color.success}
         />
 
         <Meter
-          label="INTEGRIDAD"
-          value={game.integrity}
-          tone={color.success}
+          label="ESCUDO"
+          value={game.energy}
+          maxValue={game.maxEnergy}
+          tone="#AE85FF"
         />
       </View>
 
-      <View style={local.routeTrack}>
-        <View
-          style={[
-            local.routeFill,
-            {
-              width: `${progress * 100}%`,
-            },
-          ]}
-        />
-      </View>
+      {/* Información de combate */}
 
-      <View style={local.routeLabels}>
-        <Text style={local.micro}>
-          RUTA DE EXTRACCIÓN
+      <View style={local.combatInfo}>
+        <Text style={[local.micro, { color: color.ice }]}>
+          LÁSER NIVEL {game.combat.weaponLevel}
         </Text>
 
-        <Text style={local.micro}>
-          {Math.floor(game.distance)} KM
-        </Text>
+        <Text style={local.micro}>BAJAS {game.combat.kills}</Text>
+
+        <Text style={local.micro}>{formatTime(game.elapsed)}</Text>
       </View>
     </View>
   );
 }
 
 /* =========================================
-   PANTALLAS DE ESTADO
+   BOTONES DEL JUEGO
 ========================================= */
 
-function MissionOverlay({
+function GameButton({
+  title,
+  onPress,
+  secondary = false,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  secondary?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        local.button,
+
+        secondary ? local.secondaryButton : local.primaryButton,
+
+        disabled && local.disabled,
+
+        pressed && local.pressed,
+      ]}
+    >
+      <Text style={[local.buttonText, secondary && local.secondaryButtonText]}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+/* =========================================
+   MENÚ SUPERPUESTO
+========================================= */
+
+function BattleOverlay({
   game,
-  onAction,
+  shipReady,
+  onStart,
+  onResume,
+  onRestart,
+  onExit,
 }: {
   game: AsteroidRunState;
-  onAction: () => void;
+  shipReady: boolean;
+  onStart: () => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onExit: () => void;
 }) {
-  const ready = game.status === 'ready';
+  if (game.status === "running") {
+    return null;
+  }
 
-  const paused = game.status === 'paused';
+  const ready = game.status === "ready";
 
-  const won = game.status === 'won';
+  const paused = game.status === "paused";
 
-  const finished =
-    won || game.status === 'lost';
+  const won = game.status === "won";
 
-  const tone =
-    won
-      ? color.success
-      : game.status === 'lost'
-        ? color.danger
-        : color.ice;
+  const finished = !ready && !paused;
 
-  const code =
-    ready
-      ? 'SISTEMAS PREPARADOS'
-      : paused
-        ? 'MISIÓN EN PAUSA'
-        : won
-          ? 'EXTRACCIÓN COMPLETADA'
-          : 'MISIÓN INTERRUMPIDA';
+  const tone = won ? color.success : finished ? color.danger : color.ice;
 
-  const title =
-    ready
-      ? 'El cinturón te espera.'
-      : paused
-        ? 'Vuelo suspendido.'
-        : won
-          ? 'Misión cumplida.'
-          : 'Señal perdida.';
+  const title = ready
+    ? "Odyssey: Survival"
+    : paused
+      ? "Misión pausada"
+      : won
+        ? "Misión completada"
+        : "Nave destruida";
 
-  const action =
-    ready
-      ? 'Iniciar misión'
-      : paused
-        ? 'Reanudar misión'
-        : 'Nueva misión';
+  const description = ready
+    ? "Pilota tu nave, elimina enemigos, recoge monedas y mejora tu armamento. ¿Cuánto tiempo podrás sobrevivir?"
+    : paused
+      ? "Tu expedición está en espera."
+      : won
+        ? "La misión se completó correctamente."
+        : "Tu nave ha sido destruida. Mejora tu estrategia y vuelve al combate.";
 
   return (
     <View style={local.overlay}>
-      <View
-        style={[
-          local.overlayOrbit,
-          {
-            borderColor: tone + '66',
-          },
-        ]}
-      >
-        <View
-          style={[
-            local.overlayOrbitInner,
-            {
-              borderColor: tone + '44',
-            },
-          ]}
-        />
+      <View style={local.overlayCard}>
+        {/* Identificación */}
 
-        <Text
-          style={[
-            local.overlaySymbol,
-            { color: tone },
-          ]}
-        >
-          {ready
-            ? '⌖'
-            : paused
-              ? 'Ⅱ'
-              : won
-                ? '✓'
-                : '!'}
-        </Text>
-      </View>
-
-      <Text
-        style={[
-          local.overlayCode,
-          { color: tone },
-        ]}
-      >
-        {code}
-      </Text>
-
-      <Text style={local.overlayTitle}>
-        {title}
-      </Text>
-
-      {ready && (
-        <Text style={local.overlayDescription}>
-          Pilota la COSMOS–01, evita los
-          asteroides y recupera muestras
-          hasta alcanzar la extracción.
-        </Text>
-      )}
-
-      {paused && (
-        <Text style={local.overlayDescription}>
-          Los instrumentos permanecen
-          en espera de tus instrucciones.
-        </Text>
-      )}
-
-      {finished && (
-        <View style={local.result}>
-          <Text
-            style={[
-              local.resultScore,
-              { color: tone },
-            ]}
-          >
-            {game.score.toLocaleString('es')}
+        <View style={[local.overlayIcon, { borderColor: tone }]}>
+          <Text style={[local.overlaySymbol, { color: tone }]}>
+            {ready ? "◇" : paused ? "Ⅱ" : won ? "✓" : "!"}
           </Text>
+        </View>
 
-          <Text style={local.micro}>
-            PUNTOS OBTENIDOS
-          </Text>
+        <Text style={[local.overlayCode, { color: tone }]}>
+          COSMOS / ODYSSEY
+        </Text>
 
-          <View style={local.resultDetails}>
-            <View style={local.resultItem}>
-              <Text style={local.resultValue}>
-                {game.samples}
-              </Text>
+        <Text style={local.overlayTitle}>{title}</Text>
 
-              <Text style={local.micro}>
-                MUESTRAS
-              </Text>
+        <Text style={local.overlayDescription}>{description}</Text>
+
+        {/* Resultados de partida */}
+
+        {finished && (
+          <View style={local.result}>
+            <Text style={local.micro}>PUNTUACIÓN FINAL</Text>
+
+            <Text style={[local.resultScore, { color: tone }]}>
+              {game.score}
+            </Text>
+
+            <View style={local.resultRow}>
+              <View style={local.resultItem}>
+                <Text style={local.resultValue}>{game.combat.kills}</Text>
+
+                <Text style={local.micro}>ENEMIGOS</Text>
+              </View>
+
+              <View style={local.resultItem}>
+                <Text style={[local.resultValue, { color: "#F2C879" }]}>
+                  +{game.combat.collectedCoins}
+                </Text>
+
+                <Text style={local.micro}>MONEDAS</Text>
+              </View>
             </View>
 
-            <View style={local.resultItem}>
-              <Text style={local.resultValue}>
-                {formatTime(game.elapsed)}
-              </Text>
+            <View style={local.resultRow}>
+              <View style={local.resultItem}>
+                <Text style={local.resultValue}>{game.combat.wave}</Text>
 
-              <Text style={local.micro}>
-                TIEMPO
-              </Text>
+                <Text style={local.micro}>OLEADA</Text>
+              </View>
+
+              <View style={local.resultItem}>
+                <Text style={local.resultValue}>
+                  {formatTime(game.elapsed)}
+                </Text>
+
+                <Text style={local.micro}>SUPERVIVENCIA</Text>
+              </View>
             </View>
           </View>
+        )}
+
+        {/* Controles */}
+
+        <View style={local.overlayActions}>
+          <GameButton
+            title={
+              ready
+                ? shipReady
+                  ? "Iniciar misión"
+                  : "Preparando sistemas..."
+                : paused
+                  ? "Continuar"
+                  : shipReady
+                    ? "Jugar de nuevo"
+                    : "Preparando sistemas..."
+            }
+            disabled={!paused && !shipReady}
+            onPress={ready ? onStart : paused ? onResume : onRestart}
+          />
+
+          {paused && (
+            <GameButton
+              title="Reiniciar misión"
+              onPress={onRestart}
+              disabled={!shipReady}
+              secondary
+            />
+          )}
+
+          <GameButton title="Volver al menú" onPress={onExit} secondary />
         </View>
-      )}
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          finished
-            ? 'Reiniciar misión'
-            : action
-        }
-        onPress={onAction}
-        style={({ pressed }) => [
-          local.primaryButton,
-          {
-            borderColor: tone + '88',
-          },
-          pressed && local.pressed,
-        ]}
-      >
-        <Text style={local.primaryButtonText}>
-          {action}
-        </Text>
-
-        <Text
-          style={[
-            local.primaryButtonIcon,
-            { color: tone },
-          ]}
-        >
-          {finished ? '↻' : '›'}
-        </Text>
-      </Pressable>
+      </View>
     </View>
   );
 }
 
 /* =========================================
-   PANTALLA PRINCIPAL
+   PANTALLA DE COMBATE
 ========================================= */
 
 export default function Odyssey() {
+  const router = useRouter();
+
   const pathname = usePathname();
 
-  const isActive = useAnimationActive(
-    pathname === '/odyssey',
+  const isActive = useAnimationActive(pathname === "/odyssey/battle");
+
+  const reduceMotion = useMotionPreference().shouldReduceMotion;
+
+  /* Nave equipada */
+
+  const [equippedShip, setEquippedShip] = useState<ShipSkin>(() =>
+    getShipSkin("cosmos"),
   );
 
-  const reduceMotion =
-    useMotionPreference()
-      .shouldReduceMotion;
+  const [shipReady, setShipReady] = useState(false);
 
-  const {
-    game,
-    setGame,
-    scene,
-    stateRef,
-    inputRef,
-  } = useOdysseyEngine(isActive);
+  /* Mejoras permanentes */
 
-  const [piloting, setPiloting] =
-    useState(false);
+  const [permanentUpgrades, setPermanentUpgrades] =
+    useState<UpgradeLevels>(createUpgradeLevels);
 
-  const [record, setRecord] =
-    useState<MissionRecord>(EMPTY_RECORD);
+  /* Motor del juego */
 
-  const [recordReady, setRecordReady] =
-    useState(false);
+  const { game, setGame, scene, stateRef, inputRef } =
+    useOdysseyEngine(isActive);
 
-  const [recordMessage, setRecordMessage] =
-    useState('');
+  /* Audio y vibración */
 
-  const [fieldSize, setFieldSize] =
-    useState({
-      width: 0,
-      height: 0,
-    });
+  useOdysseyAudio(game, isActive);
 
+  useOdysseyHaptics(game, isActive);
+
+  /* Dimensiones del escenario */
+
+  const [fieldSize, setFieldSize] = useState({
+    width: 0,
+    height: 0,
+  });
+
+  /* Récords */
+
+  const [record, setRecord] = useState<MissionRecord>(EMPTY_RECORD);
+
+  const [recordReady, setRecordReady] = useState(false);
+
+  const recordSaveKey = useRef("");
+
+  const runId = useRef("");
+
+  /* Control táctil */
 
   const dragOrigin = useRef({
     pageX: 0,
     shipX: 0.5,
   });
 
-  const recordSaveKey = useRef('');
-
-  const running =
-    game.status === 'running';
-
-  const isPiloting =
-    running && piloting;
+  const running = game.status === "running";
 
   const stopPiloting = useCallback(() => {
     inputRef.current = {};
-
-    setPiloting(false);
   }, [inputRef]);
 
   /* =========================================
-     RECUPERAR RÉCORD
+     RECUPERAR CONFIGURACIÓN DE COMBATE
+  ========================================= */
+
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+
+      setShipReady(false);
+
+      loadProgress()
+        .then((progress) => {
+          if (!mounted) return;
+
+          setEquippedShip(getShipSkin(progress.equippedShip));
+
+          setPermanentUpgrades(progress.upgrades ?? createUpgradeLevels());
+        })
+        .catch((error) => {
+          if (!mounted) return;
+
+          console.warn("No se pudo recuperar la configuración:", error);
+
+          setEquippedShip(getShipSkin("cosmos"));
+
+          setPermanentUpgrades(createUpgradeLevels());
+        })
+        .finally(() => {
+          if (mounted) {
+            setShipReady(true);
+          }
+        });
+
+      return () => {
+        mounted = false;
+      };
+    }, []),
+  );
+
+  /* =========================================
+     RECUPERAR RÉCORD LOCAL
   ========================================= */
 
   useEffect(() => {
     let mounted = true;
 
     AsyncStorage.getItem(RECORD_KEY)
-      .then(raw => {
+      .then((raw) => {
         if (!mounted) return;
 
-        const loaded =
-          parseMissionRecord(raw);
+        const loaded = parseMissionRecord(raw);
 
         setRecord(loaded.record);
-
-        setRecordMessage(
-          loaded.warning ?? '',
-        );
       })
-      .catch(error => {
-        if (!mounted) return;
-
-        setRecordMessage(
-          `No se pudo leer el récord local: ${errorText(error)}`,
-        );
+      .catch((error) => {
+        console.warn("No se pudo recuperar el récord:", error);
       })
       .finally(() => {
         if (mounted) {
@@ -587,7 +561,74 @@ export default function Odyssey() {
   }, []);
 
   /* =========================================
-     CICLO DE VIDA
+     GUARDAR RÉCORD AL FINALIZAR
+  ========================================= */
+
+  useEffect(() => {
+    if (!recordReady) return;
+
+    if (game.status !== "won" && game.status !== "lost") {
+      return;
+    }
+
+    const key = `${runId.current}:${game.score}:${game.samples}`;
+
+    if (recordSaveKey.current === key) {
+      return;
+    }
+
+    recordSaveKey.current = key;
+
+    const next = updateMissionRecord(record, game.score, game.samples);
+
+    setRecord(next);
+
+    AsyncStorage.setItem(RECORD_KEY, JSON.stringify(next)).catch((error) => {
+      recordSaveKey.current = "";
+
+      console.warn("No se pudo guardar el récord:", error);
+    });
+  }, [game.status, game.score, game.samples, record, recordReady]);
+
+  /* =========================================
+     GUARDAR RECOMPENSAS DE COMBATE
+  ========================================= */
+
+  useEffect(() => {
+    if (game.status !== "lost" && game.status !== "won") {
+      return;
+    }
+
+    if (!runId.current) {
+      return;
+    }
+
+    settleBattle({
+      runId: runId.current,
+
+      coins: game.combat.collectedCoins,
+
+      kills: game.combat.kills,
+
+      score: game.score,
+
+      wave: game.combat.wave,
+
+      elapsed: game.elapsed,
+    }).catch((error) => {
+      console.warn("No se pudieron guardar las recompensas:", error);
+    });
+  }, [
+    game.status,
+    game.combat.collectedCoins,
+    game.combat.kills,
+    game.combat.wave,
+    game.score,
+    game.elapsed,
+  ]);
+
+  /* =========================================
+     PAUSAR AL ABANDONAR LA PANTALLA
   ========================================= */
 
   useFocusEffect(
@@ -595,544 +636,298 @@ export default function Odyssey() {
       return () => {
         stopPiloting();
 
-        setGame(current =>
-          pauseRun(current),
-        );
+        setGame((current) => pauseRun(current));
       };
     }, [stopPiloting, setGame]),
   );
 
+  /* =========================================
+     PAUSAR AL MINIMIZAR LA APLICACIÓN
+  ========================================= */
+
   useEffect(() => {
-    const subscription =
-      AppState.addEventListener(
-        'change',
-        state => {
-          if (state !== 'active') {
-            stopPiloting();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        stopPiloting();
 
-            setGame(current =>
-              pauseRun(current),
-            );
-          }
-        },
-      );
+        setGame((current) => pauseRun(current));
+      }
+    });
 
-    return () => {
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, [stopPiloting, setGame]);
 
   /* =========================================
-     BUCLE DE SIMULACIÓN
+     CONTROLES DE PARTIDA
   ========================================= */
 
+  const pause = useCallback(() => {
+    stopPiloting();
 
+    setGame((current) => pauseRun(current));
+  }, [stopPiloting, setGame]);
+
+  const exit = useCallback(() => {
+    pause();
+
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("./");
+    }
+  }, [pause, router]);
 
   /* =========================================
-     GUARDAR RÉCORD LOCAL
+     BOTÓN FÍSICO DE RETROCESO
   ========================================= */
 
-  useEffect(() => {
-    if (
-      !recordReady ||
-      (
-        game.status !== 'won' &&
-        game.status !== 'lost'
-      )
-    ) {
-      return;
-    }
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (stateRef.current.status === "running") {
+            pause();
 
-    const next = updateMissionRecord(
-      record,
-      game.score,
-      game.samples,
-    );
+            return true;
+          }
 
-    if (next === record) {
-      recordSaveKey.current = '';
+          exit();
 
-      return;
-    }
+          return true;
+        },
+      );
 
-    const saveKey =
-      `${game.score}:${game.samples}`;
-
-    if (
-      recordSaveKey.current === saveKey
-    ) {
-      return;
-    }
-
-    recordSaveKey.current = saveKey;
-
-    AsyncStorage.setItem(
-      RECORD_KEY,
-      JSON.stringify(next),
-    )
-      .then(() => {
-        setRecord(next);
-
-        setRecordMessage(
-          'Récord guardado en este dispositivo.',
-        );
-      })
-      .catch(error => {
-        setRecordMessage(
-          `No se pudo guardar el récord local: ${errorText(error)}`,
-        );
-      });
-  }, [
-    game.samples,
-    game.score,
-    game.status,
-    record,
-    recordReady,
-  ]);
+      return () => subscription.remove();
+    }, [stateRef, pause, exit]),
+  );
 
   /* =========================================
-     CONTROLES
+     INICIAR NUEVA PARTIDA
   ========================================= */
+
+  function activateQuantum() {
+    setGame((current) => activateQuantumBlast(current));
+  }
 
   function start() {
+    if (!shipReady) return;
+
     stopPiloting();
 
-    setGame(current =>
-      startRun(current),
-    );
+    recordSaveKey.current = "";
+
+    runId.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const newRun = createRun(Date.now() | 0, permanentUpgrades);
+
+    setGame(startRun(newRun));
   }
 
-  function pause() {
-    stopPiloting();
-
-    setGame(current =>
-      pauseRun(current),
-    );
-  }
+  /* =========================================
+     CONTINUAR PARTIDA
+  ========================================= */
 
   function resume() {
     stopPiloting();
 
-    setGame(current =>
-      resumeRun(current),
-    );
-  }
-
-  function restart() {
-    stopPiloting();
-
-    recordSaveKey.current = '';
-
-    setGame(
-      startRun(
-        createRun(Date.now() | 0),
-      ),
-    );
-  }
-
-  function handleMissionAction() {
-    if (game.status === 'ready') {
-      start();
-    } else if (game.status === 'paused') {
-      resume();
-    } else {
-      restart();
-    }
+    setGame((current) => resumeRun(current));
   }
 
   /* =========================================
-     INTERFAZ
+     REINICIAR PARTIDA
+  ========================================= */
+
+  function restart() {
+    if (!shipReady) return;
+
+    stopPiloting();
+
+    recordSaveKey.current = "";
+
+    runId.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const newRun = createRun(Date.now() | 0, permanentUpgrades);
+
+    setGame(startRun(newRun));
+  }
+
+  /* =========================================
+     INTERFAZ SIN SCROLL
   ========================================= */
 
   return (
-    <FeaturePage
-      scrollEnabled={!isPiloting}
-      code="COSMOS ODYSSEY / MISIÓN 01"
-      title="Asteroid Run"
-      intro="Sobrevive al cinturón. Recupera las muestras. Regresa a casa."
+    <SafeAreaView
+      edges={["top", "bottom", "left", "right"]}
+      style={local.screen}
     >
-      {/* Identificación de misión */}
+      {/* HUD */}
 
-      <View style={local.missionHeader}>
-        <View style={local.missionIdentity}>
-          <View style={local.missionBadge}>
-            <Text style={local.missionNumber}>
-              01
-            </Text>
-          </View>
+      <BattleHud game={game} onPause={pause} />
 
-          <View style={local.missionInfo}>
-            <Text style={local.missionCode}>
-              CINTURÓN PRINCIPAL
-            </Text>
-
-            <Text style={local.micro}>
-              OPERACIÓN DE EXTRACCIÓN
-            </Text>
-          </View>
-        </View>
-
-        <Text style={local.missionDuration}>
-          75 S
-        </Text>
-      </View>
-
-      {/* Instrumentos */}
-
-      <Hud game={game} />
-
-      {/* Escenario interactivo */}
+      {/* Campo de combate */}
 
       <View
         testID="odyssey-field"
+        style={local.field}
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+
+          setFieldSize((previous) => {
+            if (previous.width === width && previous.height === height) {
+              return previous;
+            }
+
+            return {
+              width,
+              height,
+            };
+          });
+        }}
         accessible={running}
-        accessibilityRole={
-          running
-            ? 'adjustable'
-            : undefined
-        }
-        accessibilityLabel={
-          `Campo de misión. Nave en ${Math.round(game.ship.x * 100)} por ciento horizontal, ${Math.round(game.ship.y * 100)} por ciento vertical. ${game.obstacles.length} asteroides y ${game.samplesInField.length} muestras visibles.`
-        }
+        accessibilityRole={running ? "adjustable" : undefined}
+        accessibilityLabel="Campo de combate. Desliza para mover la nave."
         accessibilityActions={
           running
             ? [
-              {
-                name: 'increment',
-                label: 'Mover nave a la derecha',
-              },
-              {
-                name: 'decrement',
-                label: 'Mover nave a la izquierda',
-              },
-            ]
+                {
+                  name: "increment",
+                  label: "Mover a la derecha",
+                },
+                {
+                  name: "decrement",
+                  label: "Mover a la izquierda",
+                },
+              ]
             : []
         }
-        onAccessibilityAction={event => {
+        onAccessibilityAction={(event) => {
           if (!running) return;
 
-          const action =
-            event.nativeEvent.actionName;
+          const action = event.nativeEvent.actionName;
 
-          if (
-            action !== 'increment' &&
-            action !== 'decrement'
-          ) {
+          if (action !== "increment" && action !== "decrement") {
             return;
           }
 
-          const direction =
-            action === 'increment' ? 1 : -1;
+          const direction = action === "increment" ? 1 : -1;
 
           inputRef.current = {
             x: clamp(
               stateRef.current.ship.x + direction * 0.12,
+
               SHIP_MARGIN,
+
               1 - SHIP_MARGIN,
             ),
           };
         }}
-        onLayout={event => {
-          const { width, height } =
-            event.nativeEvent.layout;
-
-          setFieldSize({
-            width,
-            height,
-          });
-        }}
-        onStartShouldSetResponder={
-          () => running
-        }
-        onMoveShouldSetResponder={
-          () => running
-        }
-        onResponderGrant={event => {
+        onStartShouldSetResponder={() => running}
+        onMoveShouldSetResponder={() => running}
+        onResponderGrant={(event) => {
           if (!running) return;
 
-          setPiloting(true);
-
           dragOrigin.current = {
-            pageX:
-              event.nativeEvent.pageX,
+            pageX: event.nativeEvent.pageX,
 
-            shipX:
-              stateRef.current.ship.x,
+            shipX: stateRef.current.ship.x,
           };
 
           inputRef.current = {
             x: stateRef.current.ship.x,
           };
         }}
-        onResponderMove={event => {
-          if (
-            !running ||
-            fieldSize.width <= 0
-          ) {
+        onResponderMove={(event) => {
+          if (!running || fieldSize.width <= 0) {
             return;
           }
 
-          const movement =
-            event.nativeEvent.pageX -
-            dragOrigin.current.pageX;
-
-          const target =
-            dragOrigin.current.shipX +
-            movement / fieldSize.width;
+          const delta = event.nativeEvent.pageX - dragOrigin.current.pageX;
 
           inputRef.current = {
             x: clamp(
-              target,
+              dragOrigin.current.shipX + delta / fieldSize.width,
+
               SHIP_MARGIN,
+
               1 - SHIP_MARGIN,
             ),
           };
         }}
-        onResponderRelease={
-          stopPiloting
-        }
-        onResponderTerminate={
-          stopPiloting
-        }
-        onResponderTerminationRequest={
-          () => false
-        }
-        style={[
-          local.field,
-          game.collisionCooldown > 0.45 && {
-            borderColor: color.danger,
-          },
-        ]}
+        onResponderRelease={stopPiloting}
+        onResponderTerminate={stopPiloting}
+        onResponderTerminationRequest={() => false}
       >
-        {/* Motor gráfico Skia */}
+        {/* Renderizado Skia */}
 
-        <OdysseyScene
-          scene={scene}
-          width={fieldSize.width}
-          height={fieldSize.height}
-          reduceMotion={reduceMotion}
-        />
-
-        {/* Identificadores de vuelo */}
-
-        <View
-          pointerEvents="none"
-          style={local.fieldHeader}
-        >
-          <Text style={local.fieldCode}>
-            SECTOR / 001
-          </Text>
-
-          <Text style={local.fieldCode}>
-            COSMOS–01
-          </Text>
-        </View>
-
-        {/* Alerta de impacto */}
-
-        {running &&
-          game.collisionCooldown > 0.45 && (
-            <View
-              pointerEvents="none"
-              style={local.damageWarning}
-            >
-              <Text style={local.damageText}>
-                IMPACTO / CASCO COMPROMETIDO
-              </Text>
-            </View>
-          )}
-
-        {/* Estado de pilotaje */}
-
+        {shipReady && fieldSize.width > 0 && fieldSize.height > 0 && (
+          <OdysseyScene
+            scene={scene}
+            width={fieldSize.width}
+            height={fieldSize.height}
+            reduceMotion={reduceMotion}
+            ship={equippedShip}
+          />
+        )}
         {running && (
           <View
             pointerEvents="none"
-            style={local.fieldFooter}
+            style={{
+              position: "absolute",
+              top: 32,
+              left: 0,
+              right: 0,
+            }}
           >
-            <View
-              style={[
-                local.pilotDot,
-                {
-                  backgroundColor:
-                    isPiloting
-                      ? color.success
-                      : color.ice,
-                },
-              ]}
-            />
-
-            <Text style={local.fieldCode}>
-              {isPiloting
-                ? 'PILOTAJE ACTIVO'
-                : 'DESLIZA PARA PILOTAR'}
-            </Text>
+            <PowerupHud game={game} />
           </View>
         )}
 
-        {/* Inicio, pausa y resultados */}
+        {/* Información del escenario */}
 
-        {!running && (
-          <MissionOverlay
-            game={game}
-            onAction={handleMissionAction}
-          />
+        <View pointerEvents="none" style={local.fieldHeader}>
+          <Text style={local.fieldCode}>AR–01 / CINTURÓN PRINCIPAL</Text>
+
+          <Text style={local.fieldCode}>LIVE</Text>
+        </View>
+
+        {running && <BossHud combat={game.combat} />}
+
+        {/* Alerta de impacto */}
+
+        {running && game.collisionCooldown > 0.45 && (
+          <View pointerEvents="none" style={local.damageAlert}>
+            <Text style={local.damageText}>IMPACTO DETECTADO</Text>
+          </View>
+        )}
+
+        {/* Guía de pilotaje */}
+
+        {running && (
+          <View pointerEvents="none" style={local.fieldFooter}>
+            <View style={local.guideLine} />
+
+            <Text style={local.guideText}>DESLIZA PARA PILOTAR</Text>
+
+            <View style={local.guideLine} />
+          </View>
         )}
       </View>
 
-      {/* Controles de vuelo */}
-
-      {running ? (
-        <View style={local.flightControls}>
-          <View style={local.controlInfo}>
-            <Text style={local.controlSymbol}>
-              ‹ ─── ›
-            </Text>
-
-            <Text style={local.controlHint}>
-              Arrastra el dedo sobre el escenario
-            </Text>
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Pausar misión"
-            onPress={pause}
-            style={({ pressed }) => [
-              local.pauseButton,
-              pressed && local.pressed,
-            ]}
-          >
-            <Text style={local.pauseIcon}>
-              Ⅱ
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <View style={local.instructions}>
-          <Text style={local.instructionsTitle}>
-            PROTOCOLO DE VUELO
-          </Text>
-
-          <View style={local.instructionRow}>
-            <View style={local.instructionIcon}>
-              <Text style={local.instructionSymbol}>
-                ↔
-              </Text>
-            </View>
-
-            <View style={local.instructionInfo}>
-              <Text style={local.instructionTitle}>
-                Pilotaje horizontal
-              </Text>
-
-              <Text style={local.instructionText}>
-                Desliza el dedo para mover la nave.
-              </Text>
-            </View>
-          </View>
-
-          <View style={local.instructionRow}>
-            <View style={local.instructionIcon}>
-              <Text
-                style={[
-                  local.instructionSymbol,
-                  { color: '#75DFB5' },
-                ]}
-              >
-                ◇
-              </Text>
-            </View>
-
-            <View style={local.instructionInfo}>
-              <Text style={local.instructionTitle}>
-                Recuperación de muestras
-              </Text>
-
-              <Text style={local.instructionText}>
-                Cada cristal aporta 200 puntos
-                y recupera energía.
-              </Text>
-            </View>
-          </View>
-
-          <View style={local.instructionRow}>
-            <View style={local.instructionIcon}>
-              <Text
-                style={[
-                  local.instructionSymbol,
-                  { color: color.danger },
-                ]}
-              >
-                !
-              </Text>
-            </View>
-
-            <View style={local.instructionInfo}>
-              <Text style={local.instructionTitle}>
-                Evita las colisiones
-              </Text>
-
-              <Text style={local.instructionText}>
-                Los impactos dañan el casco
-                y consumen energía.
-              </Text>
-            </View>
-          </View>
-        </View>
+      {running && (
+        <AbilityHud ability={game.ability} onActivate={activateQuantum} />
       )}
+      {/* Menús superpuestos */}
 
-      {/* Récord personal */}
-
-      <View style={local.record}>
-        <View style={local.recordHeader}>
-          <Text style={local.hudCode}>
-            ARCHIVO / RÉCORD PERSONAL
-          </Text>
-
-          <Text style={local.localLabel}>
-            LOCAL
-          </Text>
-        </View>
-
-        <View style={local.recordStats}>
-          <View>
-            <Text style={local.recordScore}>
-              {record.bestScore.toLocaleString('es')}
-            </Text>
-
-            <Text style={local.micro}>
-              MEJOR PUNTUACIÓN
-            </Text>
-          </View>
-
-          <View style={local.recordSamples}>
-            <Text style={local.recordSampleValue}>
-              {record.bestSamples}
-            </Text>
-
-            <Text style={local.micro}>
-              MUESTRAS
-            </Text>
-          </View>
-        </View>
-
-        {!!recordMessage && (
-          <Text
-            accessibilityRole="alert"
-            style={local.recordMessage}
-          >
-            {recordMessage}
-          </Text>
-        )}
-      </View>
-
-      <Text style={local.disclaimer}>
-        Experiencia de entretenimiento.
-        Las velocidades y trayectorias
-        no representan una simulación
-        orbital científica.
-      </Text>
-    </FeaturePage>
+      <BattleOverlay
+        game={game}
+        shipReady={shipReady}
+        onStart={start}
+        onResume={resume}
+        onRestart={restart}
+        onExit={exit}
+      />
+    </SafeAreaView>
   );
 }
 
@@ -1141,132 +936,85 @@ export default function Odyssey() {
 ========================================= */
 
 const local = StyleSheet.create({
-  micro: {
-    color: color.muted,
-    fontFamily: font.mono,
-    fontSize: 9,
-    letterSpacing: 0.4,
-  },
-
-  missionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-
-  missionIdentity: {
+  screen: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    backgroundColor: "#050810",
   },
 
-  missionBadge: {
-    width: 43,
-    height: 43,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: '#537DFF55',
-    backgroundColor: '#537DFF15',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  missionNumber: {
-    color: color.ice,
-    fontFamily: font.monoMedium,
-    fontSize: 19,
-  },
-
-  missionInfo: {
-    flex: 1,
-    gap: 5,
-  },
-
-  missionCode: {
-    color: color.text,
-    fontFamily: font.monoMedium,
-    fontSize: 11,
-  },
-
-  missionDuration: {
-    color: color.ice,
-    fontFamily: font.mono,
-    fontSize: 10,
-  },
+  /* HUD */
 
   hud: {
-    padding: 13,
-    gap: 13,
-    borderWidth: 1,
-    borderColor: color.line,
-    borderRadius: 14,
-    backgroundColor: '#0A1220',
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 12,
+    backgroundColor: "#0A101C",
+    borderBottomWidth: 1,
+    borderBottomColor: "#537DFF44",
   },
 
-  hudHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-
-  hudCode: {
-    color: color.ice,
-    fontFamily: font.mono,
-    fontSize: 9,
-    letterSpacing: 0.5,
-  },
-
-  liveIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-
-  dot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-  },
-
-  stats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  hudTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
 
   stat: {
     flex: 1,
-    alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
 
-  statDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: color.line,
-  },
-
-  score: {
-    color: color.ice,
-    fontFamily: font.monoMedium,
-    fontSize: 23,
-    fontVariant: ['tabular-nums'],
+  micro: {
+    color: color.muted,
+    fontFamily: font.mono,
+    fontSize: 9,
+    letterSpacing: 0.6,
   },
 
   statValue: {
     color: color.text,
     fontFamily: font.monoMedium,
     fontSize: 21,
-    fontVariant: ['tabular-nums'],
   },
 
+  /* Botón de pausa */
+
+  pauseButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: color.panel,
+    borderWidth: 1,
+    borderColor: color.line,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 5,
+  },
+
+  pauseLine: {
+    width: 4,
+    height: 17,
+    borderRadius: 2,
+    backgroundColor: color.ice,
+  },
+
+  disabled: {
+    opacity: 0.35,
+  },
+
+  /* Indicadores */
+
   meters: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 14,
+  },
+
+  combatInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
 
   meter: {
@@ -1275,383 +1023,239 @@ const local = StyleSheet.create({
   },
 
   meterHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
   },
 
   meterValue: {
-    fontFamily: font.monoMedium,
+    color: color.text,
+    fontFamily: font.mono,
     fontSize: 10,
   },
 
   meterTrack: {
     height: 5,
-    flexDirection: 'row',
-    gap: 2,
+    borderRadius: 3,
+    backgroundColor: "#233249",
+    overflow: "hidden",
   },
 
-  meterSegment: {
-    flex: 1,
-    borderRadius: 1,
+  meterFill: {
+    height: "100%",
+    borderRadius: 3,
   },
 
-  routeTrack: {
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: '#26364C',
-    overflow: 'hidden',
-  },
-
-  routeFill: {
-    height: '100%',
-    backgroundColor: color.ice,
-  },
-
-  routeLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: -7,
-  },
+  /* Campo de combate */
 
   field: {
-    width: '100%',
-    maxWidth: 480,
-    aspectRatio: 0.78,
-    minHeight: 340,
-    alignSelf: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#304A68',
-    borderRadius: 18,
-    backgroundColor: '#03050D',
+    flex: 1,
+    width: "100%",
+    backgroundColor: "#050810",
+    overflow: "hidden",
+    position: "relative",
   },
 
   fieldHeader: {
-    position: 'absolute',
-    top: 25,
-    left: 24,
-    right: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    position: "absolute",
+    top: 14,
+    left: 14,
+    right: 14,
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
 
   fieldCode: {
-    color: '#A3BBD5',
+    color: "#81DFFF88",
     fontFamily: font.mono,
     fontSize: 8,
     letterSpacing: 0.8,
   },
 
   fieldFooter: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
+    position: "absolute",
+    bottom: 14,
+    left: 24,
+    right: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
   },
 
-  pilotDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
+  guideLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#81DFFF33",
   },
 
-  damageWarning: {
-    position: 'absolute',
-    top: 47,
-    left: 20,
-    right: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    backgroundColor: '#FF667A22',
-    borderRadius: 6,
+  guideText: {
+    color: "#81DFFF88",
+    fontFamily: font.mono,
+    fontSize: 8,
+    letterSpacing: 1,
+  },
+
+  /* Alerta de daño */
+
+  damageAlert: {
+    position: "absolute",
+    top: "18%",
+    alignSelf: "center",
+    backgroundColor: "#FF667A22",
+    borderColor: "#FF667A88",
     borderWidth: 1,
-    borderColor: '#FF667A55',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
 
   damageText: {
     color: color.danger,
     fontFamily: font.monoMedium,
-    fontSize: 8,
-    textAlign: 'center',
+    fontSize: 10,
+    letterSpacing: 1,
   },
+
+  /* Menús superpuestos */
 
   overlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    backgroundColor: '#030711CC',
-    gap: 13,
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "#030711D9",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
   },
 
-  overlayOrbit: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+  overlayCard: {
+    width: "100%",
+    maxWidth: 380,
+    padding: 24,
+    borderRadius: 22,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: "#537DFF55",
+    backgroundColor: "#0A1222",
+    alignItems: "center",
+    gap: 12,
   },
 
-  overlayOrbitInner: {
-    position: 'absolute',
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+  overlayIcon: {
+    width: 65,
+    height: 65,
+    borderRadius: 20,
     borderWidth: 1,
+    backgroundColor: "#537DFF15",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
   },
 
   overlaySymbol: {
     fontSize: 32,
-    fontFamily: font.regular,
+    fontFamily: font.bold,
   },
 
   overlayCode: {
-    fontFamily: font.monoMedium,
-    fontSize: 9,
-    letterSpacing: 1,
-    textAlign: 'center',
+    fontFamily: font.mono,
+    fontSize: 10,
+    letterSpacing: 2,
   },
 
   overlayTitle: {
     color: color.text,
     fontFamily: font.bold,
-    fontSize: 27,
-    lineHeight: 32,
-    letterSpacing: -0.7,
-    textAlign: 'center',
+    fontSize: 28,
+    textAlign: "center",
+    letterSpacing: -1,
   },
 
   overlayDescription: {
     color: color.muted,
     fontFamily: font.regular,
-    fontSize: 13,
-    lineHeight: 20,
-    textAlign: 'center',
-    maxWidth: 260,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+
+  overlayActions: {
+    width: "100%",
+    gap: 10,
+    marginTop: 10,
+  },
+
+  /* Botones */
+
+  button: {
+    minHeight: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
 
   primaryButton: {
-    width: '100%',
-    maxWidth: 260,
-    minHeight: 53,
-    marginTop: 5,
-    paddingHorizontal: 17,
-    borderWidth: 1,
-    borderRadius: 11,
-    backgroundColor: '#172D48',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    backgroundColor: "#193B65",
+    borderColor: "#537DFF",
   },
 
-  primaryButtonText: {
+  secondaryButton: {
+    backgroundColor: "#101A2C",
+    borderColor: "#233249",
+  },
+
+  buttonText: {
     color: color.text,
     fontFamily: font.semibold,
     fontSize: 15,
   },
 
-  primaryButtonIcon: {
-    fontSize: 27,
-    fontFamily: font.regular,
+  secondaryButtonText: {
+    color: color.muted,
   },
 
+  pressed: {
+    opacity: 0.7,
+  },
+
+  /* Resultados */
+
   result: {
-    width: '100%',
-    alignItems: 'center',
-    gap: 5,
+    width: "100%",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 12,
   },
 
   resultScore: {
     fontFamily: font.bold,
-    fontSize: 37,
+    fontSize: 48,
   },
 
-  resultDetails: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 28,
-    marginTop: 8,
+  resultRow: {
+    flexDirection: "row",
+    width: "100%",
+    gap: 12,
   },
 
   resultItem: {
-    alignItems: 'center',
-    gap: 5,
+    flex: 1,
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: color.panel,
+    gap: 4,
   },
 
   resultValue: {
     color: color.text,
     fontFamily: font.monoMedium,
-    fontSize: 18,
-  },
-
-  flightControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-
-  controlInfo: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  controlSymbol: {
-    color: color.ice,
-    fontFamily: font.mono,
-    fontSize: 17,
-    letterSpacing: 3,
-  },
-
-  controlHint: {
-    color: color.muted,
-    fontFamily: font.regular,
-    fontSize: 11,
-    textAlign: 'center',
-  },
-
-  pauseButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.deep,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  pauseIcon: {
-    color: color.ice,
-    fontSize: 23,
-  },
-
-  instructions: {
-    padding: 15,
-    gap: 15,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.deep,
-  },
-
-  instructionsTitle: {
-    color: color.ice,
-    fontFamily: font.mono,
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-
-  instructionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-
-  instructionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: '#111C2F',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  instructionSymbol: {
-    color: color.ice,
-    fontSize: 24,
-  },
-
-  instructionInfo: {
-    flex: 1,
-    gap: 4,
-  },
-
-  instructionTitle: {
-    color: color.text,
-    fontFamily: font.semibold,
-    fontSize: 13,
-  },
-
-  instructionText: {
-    color: color.muted,
-    fontFamily: font.regular,
-    fontSize: 11,
-    lineHeight: 17,
-  },
-
-  record: {
-    padding: 15,
-    gap: 15,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.deep,
-  },
-
-  recordHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-
-  localLabel: {
-    color: color.success,
-    fontFamily: font.mono,
-    fontSize: 9,
-  },
-
-  recordStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  recordScore: {
-    color: color.ice,
-    fontFamily: font.bold,
-    fontSize: 34,
-  },
-
-  recordSamples: {
-    alignItems: 'flex-end',
-    gap: 5,
-  },
-
-  recordSampleValue: {
-    color: color.text,
-    fontFamily: font.monoMedium,
-    fontSize: 25,
-  },
-
-  recordMessage: {
-    color: color.warning,
-    fontFamily: font.regular,
-    fontSize: 10,
-    lineHeight: 16,
-  },
-
-  disclaimer: {
-    color: color.subtle,
-    fontFamily: font.regular,
-    fontSize: 10,
-    lineHeight: 17,
-  },
-
-  pressed: {
-    opacity: 0.7,
+    fontSize: 21,
   },
 });
