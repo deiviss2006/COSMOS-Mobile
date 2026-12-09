@@ -41,3 +41,15 @@ Cuando haya una presentación tridimensional validada para el dispositivo, el Ex
 #### Scenario: Inspección táctil
 - **WHEN** la persona arrastra o ajusta la vista de un cuerpo tridimensional disponible
 - **THEN** cambia su orientación visible y mantiene accesibles el nombre, la selección y la información científica
+
+#### Scenario: Presentación de fenómeno planetario
+- **WHEN** el explorador dispone de un contexto R3F/Expo GL y una textura local válida
+- **THEN** el cuerpo se representa sobre una geometría esférica iluminada y puede incorporar atmósfera, bandas, tormentas, corona, relieve ilustrativo o anillos acordes al cuerpo
+
+#### Scenario: Textura de la Tierra sobre una esfera opaca
+- **WHEN** la textura local equirectangular de la Tierra se carga en Android
+- **THEN** se asigna al UV de una esfera opaca con `MeshBasicMaterial` durante la comprobación inicial, sin una imagen 2D colocada detrás del Canvas
+
+#### Scenario: Diagnóstico de textura o renderizador
+- **WHEN** la textura local falla o Expo GL no inicia el contexto
+- **THEN** se muestra el fallback 2D con un estado visible que identifica el fallo, y el estado 3D activo solo aparece cuando la textura está cargada y el contexto se creó sin pérdida

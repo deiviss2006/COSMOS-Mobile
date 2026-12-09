@@ -22,7 +22,7 @@ Requisitos: `planetary-explorer` y `planetary-catalog`.
 
 - [x] 3.1 Implementar una carta orbital inmersiva, selección por interacción y control accesible equivalente; verificar selección de cuerpos y regiones, etiquetas TalkBack y navegación con consultas accesibles.
 - [x] 3.2 Crear la ficha científica vinculada al ID seleccionado con medidas, fuentes, estados ausentes y alternativa gráfica estable; verificar que una imagen o renderer fallido conserva ficha, navegación y selector.
-- [x] 3.3 Construir una sonda 3D aislada con las versiones candidatas R3F/Three.js/Expo GL y recursos locales con procedencia comprobada; verificar resolución de módulos, exportación Android y fallback visual en automatización, sin afirmar renderizado físico.
+- [x] 3.3 Integrar R3F/Three.js/Expo GL en el Explorador con esfera texturizada, luces, atmósferas diferenciadas, gestos de rotación/pellizco y límite de error con fallback visual; verificar resolución de módulos y pruebas enfocadas, sin afirmar aceptación física Android.
 - [x] 3.4 Documentar dependencias, licencias y limitaciones de la sonda en `mobile/README.md` y en este cambio; verificar que no hay imports ni modificaciones del repositorio COSMOS Web.
 
 ## 4. Laboratorio orbital
@@ -30,7 +30,7 @@ Requisitos: `planetary-explorer` y `planetary-catalog`.
 Requisitos: `orbital-laboratory` y `planetary-catalog`.
 
 - [x] 4.1 Implementar selección/intercambio de dos cuerpos, escala proporcional, relación de diámetros y lectura de magnitudes compatibles; verificar tamaños, datos ausentes, precisión y contextos no comparables con pruebas de dominio e interfaz.
-- [x] 4.2 Implementar el escáner con retícula, referencias angulares, capa ilustrativa y barrido; verificar cambios de capa, identificación de intensidad no científica, accesibilidad y estado estático con movimiento reducido.
+- [x] 4.2 Implementar el escáner sobre la geometría 3D con retícula esférica de latitud/longitud, paralelos, capa ilustrativa y barrido luminoso adherido al modelo; verificar cambios de capa, identificación de intensidad no científica, accesibilidad y estado estático con movimiento reducido.
 - [x] 4.3 Documentar la distinción entre mediciones y material visual ilustrativo; verificar con pruebas que toda cifra comparada resuelve unidades y fuente local.
 
 ## 5. COSMOS Odyssey — Asteroid Run

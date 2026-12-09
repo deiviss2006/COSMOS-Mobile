@@ -5,8 +5,8 @@ Aplicación Android nativa de COSMOS, en español y diseñada para funcionar sin
 ## Módulos
 
 - **Centro de expedición:** Tierra como instrumento orbital, telemetría y campo estelar.
-- **Explorador:** carta orbital seleccionable, ficha enlazada al catálogo científico local y visual planetaria con texturas empaquetadas y fallback geométrico.
-- **Laboratorio orbital:** comparación proporcional con magnitudes, precisión y fuentes; escáner con retícula, paralelos y contraste explícitamente ilustrativo.
+- **Explorador:** carta orbital seleccionable, ficha enlazada al catálogo científico local y vista 3D R3F/Expo GL con rotación táctil, zoom por pellizco y diagnóstico visible del fallback 2D.
+- **Laboratorio orbital:** comparación proporcional con magnitudes, precisión y fuentes; escáner tridimensional con retícula esférica, paralelos, barrido luminoso y contraste explícitamente ilustrativo.
 - **COSMOS Odyssey — Asteroid Run:** misión jugable con control táctil continuo y botones accesibles, asteroides, muestras, energía, integridad, dificultad, pausa, extracción y récord local.
 - **Archivo:** Configuración, Créditos científicos y acceso a la sonda de renderizado.
 
@@ -31,6 +31,10 @@ La ruta **Archivo → Sonda de renderizado** presenta el mismo escenario de semi
 `npx expo export --platform android` comprueba el empaquetado JavaScript y la resolución de módulos. No acredita compilación nativa, creación o recuperación de contexto GL, carga GPU, consumo de memoria, TalkBack ni tiempos de fotograma. La comparación física en Android y la selección final del motor siguen pendientes porque esta jornada no dispone de ADB/dispositivo. No se declaran realizadas pruebas físicas.
 
 Las texturas, órbitas, retículas, barridos, partículas y capas tonales del escáner son visuales; solo los valores del catálogo se presentan como magnitudes científicas. El barrido y el movimiento decorativo respetan la preferencia de movimiento reducido, mientras la simulación y sus controles siguen activos.
+
+La Tierra carga el atlas equirectangular empaquetado mediante `expo-asset` y R3F Native `TextureLoader`, lo asigna a una esfera UV opaca con `MeshBasicMaterial` y espacio de color sRGB. Durante la comprobación inicial, no se dibuja el retrato 2D detrás del Canvas. El fallback solo aparece mientras se carga la textura o si falla su decodificación o el contexto; la etiqueta de estado distingue esas condiciones de `3D ACTIVO`. El renderer R3F instalado adapta `TextureLoader` a URIs locales de Expo y crea una textura de datos para Expo GL.
+
+El escáner es parte del grupo transformado de la esfera, por lo que su retícula y barrido siguen rotación y escala. Las capas atmosféricas y superficies adicionales siguen siendo ilustrativas. La suite Jest simula Expo Asset, Three.js y GL; comprueba el estado y la alternativa, no la carga GPU ni la apariencia real. El problema visual reportado en Expo Go todavía requiere confirmación física después de este cambio; no se declara resuelto hasta esa comprobación.
 
 ## Última validación automatizada
 

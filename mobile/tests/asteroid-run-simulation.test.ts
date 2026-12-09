@@ -1,6 +1,9 @@
 import {
   createRun,
   EXTRACTION_SECONDS,
+  SHIP_Y,
+  SHIP_MARGIN,
+  SIMULATION_STEP_SECONDS,
   pauseRun,
   resumeRun,
   startRun,
@@ -22,7 +25,23 @@ test('la simulación es reproducible con la misma semilla e input', () => {
 
 test('limita el movimiento y congela completamente una misión pausada', () => {
   const moving = tickRun(startRun(createRun()), { x: 4, y: -2 });
-  expect(moving.ship).toEqual({ x: 0.945, y: 0.12 });
+  expect(moving.ship.x).toBeCloseTo(0.5 + 0.85 * SIMULATION_STEP_SECONDS);
+  expect(moving.ship.y).toBe(SHIP_Y);
+
+  let state = moving;
+  for (let frame = 0; frame < 30; frame += 1) {
+    state = tickRun(state, { x: 4, y: -2 });
+    expect(state.ship.y).toBe(SHIP_Y);
+    expect(state.ship.x).toBeLessThanOrEqual(1 - SHIP_MARGIN);
+  }
+  expect(state.ship.x).toBeCloseTo(1 - SHIP_MARGIN);
+  for (let frame = 0; frame < 40; frame += 1) {
+    state = tickRun(state, { x: -4, y: 2 });
+    expect(state.ship.y).toBe(SHIP_Y);
+    expect(state.ship.x).toBeGreaterThanOrEqual(SHIP_MARGIN);
+  }
+  expect(state.ship.x).toBeCloseTo(SHIP_MARGIN);
+  expect(tickRun(state, { y: 0.1, dy: -1 }).ship).toEqual(state.ship);
 
   const paused = pauseRun(moving);
   expect(tickRun(paused, { x: 0.1, y: 0.9 }, 1)).toBe(paused);
@@ -42,8 +61,8 @@ test('registra una muestra una sola vez y aplica una colisión al obstáculo', (
     ...initial,
     sampleSpawn: 20,
     obstacleSpawn: 20,
-    samplesInField: [{ id: 1, x: 0.5, y: 0.78 }],
-    obstacles: [{ id: 2, x: 0.5, y: 0.78, radius: 0.05, drift: 0 }],
+    samplesInField: [{ id: 1, x: 0.5, y: SHIP_Y }],
+    obstacles: [{ id: 2, x: 0.5, y: SHIP_Y, radius: 0.05, drift: 0 }],
     nextId: 3,
   };
   const next = tickRun(state);

@@ -1,3 +1,4 @@
+
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -15,13 +16,14 @@ import { color } from '../design/theme';
 import { useMotionPreference } from './MotionPreference';
 import { useAnimationActive } from './useAnimationActive';
 
-const stars = Array.from({ length: 64 }, (_, index) => ({
+const stars = Array.from({ length: 110 }, (_, index) => ({
   id: index,
   x: (index * 137.508 + 13) % 100,
   y: (index * 73.719 + 7) % 100,
-  size: index % 13 === 0 ? 2.5 : index % 4 === 0 ? 1.5 : 1,
-  opacity: 0.2 + ((index * 17) % 65) / 100,
+  size: index % 19 === 0 ? 2.5 : index % 7 === 0 ? 1.5 : 0.8,
+  opacity: 0.12 + ((index * 17) % 60) / 100,
   depth: index % 3,
+  tint: index % 9 === 0 ? '#81DFFF' : '#EDF3FC',
 }));
 
 type Props = {
@@ -31,19 +33,23 @@ type Props = {
 export function SpaceBackground({ active = true }: Props) {
   const isActive = useAnimationActive(active);
   const reduceMotion = useMotionPreference().shouldReduceMotion;
+
   const drift = useSharedValue(0);
-  const shimmer = useSharedValue(0.35);
+  const shimmer = useSharedValue(0.45);
 
   useEffect(() => {
     if (!isActive || reduceMotion) {
       cancelAnimation(drift);
       cancelAnimation(shimmer);
+
+      drift.value = 0;
+      shimmer.value = 0.45;
       return;
     }
 
     drift.value = withRepeat(
-      withTiming(-10, {
-        duration: 18000,
+      withTiming(-12, {
+        duration: 22000,
         easing: Easing.inOut(Easing.sin),
         reduceMotion: ReduceMotion.System,
       }),
@@ -52,9 +58,10 @@ export function SpaceBackground({ active = true }: Props) {
       undefined,
       ReduceMotion.System,
     );
+
     shimmer.value = withRepeat(
-      withTiming(0.9, {
-        duration: 5200,
+      withTiming(0.95, {
+        duration: 6000,
         easing: Easing.inOut(Easing.sin),
         reduceMotion: ReduceMotion.System,
       }),
@@ -68,11 +75,12 @@ export function SpaceBackground({ active = true }: Props) {
       cancelAnimation(drift);
       cancelAnimation(shimmer);
     };
-  }, [drift, isActive, reduceMotion, shimmer]);
+  }, [drift, shimmer, isActive, reduceMotion]);
 
   const driftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: drift.value }],
   }));
+
   const shimmerStyle = useAnimatedStyle(() => ({
     opacity: shimmer.value,
   }));
@@ -82,103 +90,141 @@ export function SpaceBackground({ active = true }: Props) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={background.container}
+      style={local.container}
     >
-      <View style={background.nebulaNorth} />
-      <View style={background.nebulaSouth} />
-      <View style={background.nebulaRim} />
+      <View style={local.upperAtmosphere} />
+      <View style={local.lowerAtmosphere} />
 
-      <Animated.View style={[StyleSheet.absoluteFill, driftStyle]}>
-        {stars.map((star) => (
-          <View
-            key={star.id}
-            style={[
-              background.star,
-              star.depth === 0 && background.nearStar,
-              {
-                left: `${star.x}%`,
-                top: `${star.y}%`,
-                width: star.size,
-                height: star.size,
-                borderRadius: star.size,
-                opacity: star.opacity,
-              },
-            ]}
-          />
-        ))}
-      </Animated.View>
-
-      <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]}>
+      <View style={StyleSheet.absoluteFill}>
         {stars
-          .filter((star) => star.id % 8 === 0)
+          .filter((star) => star.depth === 0)
           .map((star) => (
             <View
               key={star.id}
               style={[
-                background.brightStar,
+                local.star,
+                {
+                  left: `${star.x}%`,
+                  top: `${star.y}%`,
+                  width: star.size,
+                  height: star.size,
+                  opacity: star.opacity * 0.55,
+                  backgroundColor: star.tint,
+                },
+              ]}
+            />
+          ))}
+      </View>
+
+      <Animated.View
+        style={[StyleSheet.absoluteFill, driftStyle]}
+      >
+        {stars
+          .filter((star) => star.depth !== 0)
+          .map((star) => (
+            <View
+              key={star.id}
+              style={[
+                local.star,
+                {
+                  left: `${star.x}%`,
+                  top: `${star.y}%`,
+                  width: star.size,
+                  height: star.size,
+                  opacity: star.opacity,
+                  backgroundColor: star.tint,
+                },
+              ]}
+            />
+          ))}
+      </Animated.View>
+
+      <Animated.View
+        style={[StyleSheet.absoluteFill, shimmerStyle]}
+      >
+        {stars
+          .filter((star) => star.id % 19 === 0)
+          .map((star) => (
+            <View
+              key={star.id}
+              style={[
+                local.flare,
                 {
                   left: `${star.x}%`,
                   top: `${star.y}%`,
                 },
               ]}
-            />
+            >
+              <View style={local.flareHorizontal} />
+              <View style={local.flareVertical} />
+              <View style={local.flareCore} />
+            </View>
           ))}
       </Animated.View>
     </View>
   );
 }
 
-const background = StyleSheet.create({
+const local = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
     overflow: 'hidden',
     backgroundColor: color.void,
   },
-  star: {
+
+  upperAtmosphere: {
     position: 'absolute',
-    backgroundColor: color.star,
+    top: -120,
+    right: -180,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: '#0C1424',
+    opacity: 0.16,
   },
-  nearStar: {
-    shadowColor: color.ice,
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
-  },
-  brightStar: {
+
+  lowerAtmosphere: {
     position: 'absolute',
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: color.ice,
-  },
-  nebulaNorth: {
-    position: 'absolute',
+    bottom: -200,
+    left: -180,
     width: 340,
     height: 340,
     borderRadius: 170,
-    top: 50,
-    right: -260,
-    backgroundColor: '#14264B',
-    opacity: 0.18,
-  },
-  nebulaSouth: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    bottom: 20,
-    left: -230,
-    backgroundColor: '#24214D',
+    backgroundColor: '#14152B',
     opacity: 0.12,
   },
-  nebulaRim: {
+
+  star: {
     position: 'absolute',
-    width: 420,
-    height: 120,
-    borderRadius: 210,
-    top: '39%',
-    left: '12%',
-    borderWidth: 1,
-    borderColor: '#4777FF17',
-    transform: [{ rotate: '-28deg' }],
+    borderRadius: 10,
+  },
+
+  flare: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  flareHorizontal: {
+    position: 'absolute',
+    width: 8,
+    height: 1,
+    backgroundColor: '#81DFFF35',
+  },
+
+  flareVertical: {
+    position: 'absolute',
+    width: 1,
+    height: 8,
+    backgroundColor: '#81DFFF35',
+  },
+
+  flareCore: {
+    width: 2,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: '#EDF3FC',
   },
 });

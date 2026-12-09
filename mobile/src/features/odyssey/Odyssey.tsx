@@ -1,6 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect, usePathname } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOdysseyEngine } from './useOdysseyEngine';
+
+import {
+  useFocusEffect,
+  usePathname,
+} from 'expo-router';
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
 import {
   AppState,
   Pressable,
@@ -9,21 +21,29 @@ import {
   View,
 } from 'react-native';
 
-import { color, font, layout, space, styles, typeScale } from '../../design/theme';
+import {
+  color,
+  font,
+} from '../../design/theme';
+
 import { FeaturePage } from '../../ui/FeaturePage';
+
 import { useAnimationActive } from '../../ui/useAnimationActive';
+
 import { useMotionPreference } from '../../ui/MotionPreference';
+
+import { OdysseyScene } from './OdysseyScene';
+
 import {
   createRun,
   EXTRACTION_SECONDS,
   pauseRun,
   resumeRun,
-  SIMULATION_STEP_SECONDS,
   startRun,
-  tickRun,
+  SHIP_MARGIN,
   type AsteroidRunState,
-  type RunInput,
 } from './simulation';
+
 import {
   EMPTY_RECORD,
   parseMissionRecord,
@@ -31,151 +51,534 @@ import {
   type MissionRecord,
 } from './records';
 
-const RECORD_KEY = 'cosmos.odyssey.asteroid-run.record.v1';
-const stars = [
-  { x: 8, y: 8, size: 2, speed: 0.006 },
-  { x: 18, y: 23, size: 1, speed: 0.012 },
-  { x: 29, y: 14, size: 2, speed: 0.008 },
-  { x: 43, y: 5, size: 1, speed: 0.014 },
-  { x: 54, y: 28, size: 2, speed: 0.009 },
-  { x: 68, y: 17, size: 1, speed: 0.013 },
-  { x: 77, y: 7, size: 2, speed: 0.006 },
-  { x: 92, y: 25, size: 1, speed: 0.011 },
-  { x: 12, y: 44, size: 1, speed: 0.015 },
-  { x: 36, y: 36, size: 2, speed: 0.007 },
-  { x: 63, y: 48, size: 1, speed: 0.013 },
-  { x: 86, y: 40, size: 2, speed: 0.008 },
-  { x: 6, y: 68, size: 2, speed: 0.009 },
-  { x: 24, y: 82, size: 1, speed: 0.014 },
-  { x: 48, y: 73, size: 1, speed: 0.012 },
-  { x: 72, y: 89, size: 2, speed: 0.006 },
-  { x: 94, y: 66, size: 1, speed: 0.011 },
-  { x: 39, y: 94, size: 2, speed: 0.007 },
-];
+const RECORD_KEY =
+  'cosmos.odyssey.asteroid-run.record.v1';
+
+/* =========================================
+   UTILIDADES
+========================================= */
+
+function clamp(
+  value: number,
+  min: number,
+  max: number,
+) {
+  return Math.max(
+    min,
+    Math.min(max, value),
+  );
+}
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+  return error instanceof Error
+    ? error.message
+    : String(error);
 }
 
-function meterStyle(value: number, tone: 'energy' | 'integrity') {
-  return [
-    local.meterFill,
-    {
-      width: `${Math.max(0, Math.min(100, value))}%`,
-      backgroundColor: tone === 'energy' ? color.ice : color.success,
-    },
-  ];
+function statusLabel(
+  status: AsteroidRunState['status'],
+) {
+  switch (status) {
+    case 'ready':
+      return 'LISTA';
+
+    case 'running':
+      return 'EN CURSO';
+
+    case 'paused':
+      return 'PAUSA';
+
+    case 'won':
+      return 'COMPLETADA';
+
+    default:
+      return 'INTERRUMPIDA';
+  }
 }
 
-function Hud({ game }: { game: AsteroidRunState }) {
+function formatTime(seconds: number) {
+  const value = Math.max(
+    0,
+    Math.ceil(seconds),
+  );
+
+  const minutes = Math.floor(value / 60);
+
+  const remaining = value % 60;
+
   return (
-    <View style={local.hud}>
-      <View style={local.hudLine}>
-        <Text style={styles.code}>ENERGÍA</Text>
-        <Text accessibilityLabel={`Energía ${Math.ceil(game.energy)} por ciento`} style={local.meterValue}>
-          {Math.ceil(game.energy)}%
+    String(minutes).padStart(2, '0') +
+    ':' +
+    String(remaining).padStart(2, '0')
+  );
+}
+
+/* =========================================
+   INDICADORES DE NAVEGACIÓN
+========================================= */
+
+function Meter({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: string;
+}) {
+  const percentage = clamp(
+    Math.ceil(value),
+    0,
+    100,
+  );
+
+  const activeTone =
+    percentage <= 25
+      ? color.danger
+      : tone;
+
+  return (
+    <View style={local.meter}>
+      <View style={local.meterHeader}>
+        <Text style={local.micro}>
+          {label}
+        </Text>
+
+        <Text
+          style={[
+            local.meterValue,
+            { color: activeTone },
+          ]}
+        >
+          {percentage}%
         </Text>
       </View>
+
       <View
         accessibilityRole="progressbar"
-        accessibilityLabel="Energía de la nave"
-        accessibilityValue={{ min: 0, max: 100, now: Math.ceil(game.energy) }}
-        style={local.meter}
+        accessibilityLabel={label}
+        accessibilityValue={{
+          min: 0,
+          max: 100,
+          now: percentage,
+        }}
+        style={local.meterTrack}
       >
-        <View style={meterStyle(game.energy, 'energy')} />
-      </View>
-      <View style={local.hudLine}>
-        <Text style={styles.code}>INTEGRIDAD</Text>
-        <Text accessibilityLabel={`Integridad ${Math.ceil(game.integrity)} por ciento`} style={local.meterValue}>
-          {Math.ceil(game.integrity)}%
-        </Text>
-      </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel="Integridad de la nave"
-        accessibilityValue={{ min: 0, max: 100, now: Math.ceil(game.integrity) }}
-        style={local.meter}
-      >
-        <View style={meterStyle(game.integrity, 'integrity')} />
-      </View>
-      <View style={local.stats}>
-        <View>
-          <Text style={styles.codeMuted}>PUNTOS</Text>
-          <Text style={local.statValue}>{game.score.toLocaleString('es')}</Text>
-        </View>
-        <View>
-          <Text style={styles.codeMuted}>MUESTRAS</Text>
-          <Text style={local.statValue}>{game.samples.toString().padStart(2, '0')}</Text>
-        </View>
-        <View>
-          <Text style={styles.codeMuted}>DISTANCIA</Text>
-          <Text style={local.statValue}>{Math.floor(game.distance).toLocaleString('es')} km</Text>
-        </View>
-      </View>
-      <View style={local.progressTrack}>
-        <View style={[local.progressFill, { width: `${(game.elapsed / EXTRACTION_SECONDS) * 100}%` }]} />
-      </View>
-      <View style={local.hudLine}>
-        <Text style={styles.codeMuted}>RUTA A EXTRACCIÓN</Text>
-        <Text style={styles.codeMuted}>{Math.max(0, Math.ceil(EXTRACTION_SECONDS - game.elapsed))} s</Text>
+        {Array.from(
+          { length: 20 },
+          (_, index) => (
+            <View
+              key={index}
+              style={[
+                local.meterSegment,
+                {
+                  backgroundColor:
+                    index * 5 < percentage
+                      ? activeTone
+                      : '#223148',
+                },
+              ]}
+            />
+          ),
+        )}
       </View>
     </View>
   );
 }
 
-function DirectionButton({
-  label,
-  glyph,
-  onPressIn,
-  onPressOut,
-  onPress,
+function Hud({
+  game,
 }: {
-  label: string;
-  glyph: string;
-  onPressIn: () => void;
-  onPressOut: () => void;
-  onPress: () => void;
+  game: AsteroidRunState;
 }) {
+  const progress = clamp(
+    game.elapsed / EXTRACTION_SECONDS,
+    0,
+    1,
+  );
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={({ pressed }) => [local.directionButton, pressed && local.directionPressed]}
-    >
-      <Text style={local.directionGlyph}>{glyph}</Text>
-    </Pressable>
+    <View style={local.hud}>
+      <View style={local.hudHeading}>
+        <Text style={local.hudCode}>
+          COSMOS–01 / TELEMETRÍA
+        </Text>
+
+        <View style={local.liveIndicator}>
+          <View
+            style={[
+              local.dot,
+              {
+                backgroundColor:
+                  game.status === 'running'
+                    ? color.success
+                    : color.muted,
+              },
+            ]}
+          />
+
+          <Text style={local.micro}>
+            {statusLabel(game.status)}
+          </Text>
+        </View>
+      </View>
+
+      <View style={local.stats}>
+        <View style={local.stat}>
+          <Text style={local.micro}>
+            PUNTUACIÓN
+          </Text>
+
+          <Text style={local.score}>
+            {String(game.score).padStart(5, '0')}
+          </Text>
+        </View>
+
+        <View style={local.statDivider} />
+
+        <View style={local.stat}>
+          <Text style={local.micro}>
+            MUESTRAS
+          </Text>
+
+          <Text style={local.statValue}>
+            {String(game.samples).padStart(2, '0')}
+          </Text>
+        </View>
+
+        <View style={local.statDivider} />
+
+        <View style={local.stat}>
+          <Text style={local.micro}>
+            EXTRACCIÓN
+          </Text>
+
+          <Text style={local.statValue}>
+            {formatTime(
+              EXTRACTION_SECONDS -
+              game.elapsed,
+            )}
+          </Text>
+        </View>
+      </View>
+
+      <View style={local.meters}>
+        <Meter
+          label="ENERGÍA"
+          value={game.energy}
+          tone={color.ice}
+        />
+
+        <Meter
+          label="INTEGRIDAD"
+          value={game.integrity}
+          tone={color.success}
+        />
+      </View>
+
+      <View style={local.routeTrack}>
+        <View
+          style={[
+            local.routeFill,
+            {
+              width: `${progress * 100}%`,
+            },
+          ]}
+        />
+      </View>
+
+      <View style={local.routeLabels}>
+        <Text style={local.micro}>
+          RUTA DE EXTRACCIÓN
+        </Text>
+
+        <Text style={local.micro}>
+          {Math.floor(game.distance)} KM
+        </Text>
+      </View>
+    </View>
   );
 }
 
+/* =========================================
+   PANTALLAS DE ESTADO
+========================================= */
+
+function MissionOverlay({
+  game,
+  onAction,
+}: {
+  game: AsteroidRunState;
+  onAction: () => void;
+}) {
+  const ready = game.status === 'ready';
+
+  const paused = game.status === 'paused';
+
+  const won = game.status === 'won';
+
+  const finished =
+    won || game.status === 'lost';
+
+  const tone =
+    won
+      ? color.success
+      : game.status === 'lost'
+        ? color.danger
+        : color.ice;
+
+  const code =
+    ready
+      ? 'SISTEMAS PREPARADOS'
+      : paused
+        ? 'MISIÓN EN PAUSA'
+        : won
+          ? 'EXTRACCIÓN COMPLETADA'
+          : 'MISIÓN INTERRUMPIDA';
+
+  const title =
+    ready
+      ? 'El cinturón te espera.'
+      : paused
+        ? 'Vuelo suspendido.'
+        : won
+          ? 'Misión cumplida.'
+          : 'Señal perdida.';
+
+  const action =
+    ready
+      ? 'Iniciar misión'
+      : paused
+        ? 'Reanudar misión'
+        : 'Nueva misión';
+
+  return (
+    <View style={local.overlay}>
+      <View
+        style={[
+          local.overlayOrbit,
+          {
+            borderColor: tone + '66',
+          },
+        ]}
+      >
+        <View
+          style={[
+            local.overlayOrbitInner,
+            {
+              borderColor: tone + '44',
+            },
+          ]}
+        />
+
+        <Text
+          style={[
+            local.overlaySymbol,
+            { color: tone },
+          ]}
+        >
+          {ready
+            ? '⌖'
+            : paused
+              ? 'Ⅱ'
+              : won
+                ? '✓'
+                : '!'}
+        </Text>
+      </View>
+
+      <Text
+        style={[
+          local.overlayCode,
+          { color: tone },
+        ]}
+      >
+        {code}
+      </Text>
+
+      <Text style={local.overlayTitle}>
+        {title}
+      </Text>
+
+      {ready && (
+        <Text style={local.overlayDescription}>
+          Pilota la COSMOS–01, evita los
+          asteroides y recupera muestras
+          hasta alcanzar la extracción.
+        </Text>
+      )}
+
+      {paused && (
+        <Text style={local.overlayDescription}>
+          Los instrumentos permanecen
+          en espera de tus instrucciones.
+        </Text>
+      )}
+
+      {finished && (
+        <View style={local.result}>
+          <Text
+            style={[
+              local.resultScore,
+              { color: tone },
+            ]}
+          >
+            {game.score.toLocaleString('es')}
+          </Text>
+
+          <Text style={local.micro}>
+            PUNTOS OBTENIDOS
+          </Text>
+
+          <View style={local.resultDetails}>
+            <View style={local.resultItem}>
+              <Text style={local.resultValue}>
+                {game.samples}
+              </Text>
+
+              <Text style={local.micro}>
+                MUESTRAS
+              </Text>
+            </View>
+
+            <View style={local.resultItem}>
+              <Text style={local.resultValue}>
+                {formatTime(game.elapsed)}
+              </Text>
+
+              <Text style={local.micro}>
+                TIEMPO
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          finished
+            ? 'Reiniciar misión'
+            : action
+        }
+        onPress={onAction}
+        style={({ pressed }) => [
+          local.primaryButton,
+          {
+            borderColor: tone + '88',
+          },
+          pressed && local.pressed,
+        ]}
+      >
+        <Text style={local.primaryButtonText}>
+          {action}
+        </Text>
+
+        <Text
+          style={[
+            local.primaryButtonIcon,
+            { color: tone },
+          ]}
+        >
+          {finished ? '↻' : '›'}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/* =========================================
+   PANTALLA PRINCIPAL
+========================================= */
+
 export default function Odyssey() {
   const pathname = usePathname();
-  const isActive = useAnimationActive(pathname === '/odyssey');
-  const reduceMotion = useMotionPreference().shouldReduceMotion;
-  const [game, setGame] = useState(createRun);
-  const [record, setRecord] = useState<MissionRecord>(EMPTY_RECORD);
-  const [recordReady, setRecordReady] = useState(false);
-  const [recordMessage, setRecordMessage] = useState('');
-  const [fieldSize, setFieldSize] = useState({ width: 0, height: 0 });
-  const inputRef = useRef<RunInput>({});
+
+  const isActive = useAnimationActive(
+    pathname === '/odyssey',
+  );
+
+  const reduceMotion =
+    useMotionPreference()
+      .shouldReduceMotion;
+
+  const {
+    game,
+    setGame,
+    scene,
+    stateRef,
+    inputRef,
+  } = useOdysseyEngine(isActive);
+
+  const [piloting, setPiloting] =
+    useState(false);
+
+  const [record, setRecord] =
+    useState<MissionRecord>(EMPTY_RECORD);
+
+  const [recordReady, setRecordReady] =
+    useState(false);
+
+  const [recordMessage, setRecordMessage] =
+    useState('');
+
+  const [fieldSize, setFieldSize] =
+    useState({
+      width: 0,
+      height: 0,
+    });
+
+
+  const dragOrigin = useRef({
+    pageX: 0,
+    shipX: 0.5,
+  });
+
   const recordSaveKey = useRef('');
+
+  const running =
+    game.status === 'running';
+
+  const isPiloting =
+    running && piloting;
+
+  const stopPiloting = useCallback(() => {
+    inputRef.current = {};
+
+    setPiloting(false);
+  }, [inputRef]);
+
+  /* =========================================
+     RECUPERAR RÉCORD
+  ========================================= */
 
   useEffect(() => {
     let mounted = true;
+
     AsyncStorage.getItem(RECORD_KEY)
       .then(raw => {
         if (!mounted) return;
-        const loaded = parseMissionRecord(raw);
+
+        const loaded =
+          parseMissionRecord(raw);
+
         setRecord(loaded.record);
-        setRecordMessage(loaded.warning ?? '');
+
+        setRecordMessage(
+          loaded.warning ?? '',
+        );
       })
       .catch(error => {
-        if (mounted) setRecordMessage(`No se pudo leer el récord local: ${errorText(error)}`);
+        if (!mounted) return;
+
+        setRecordMessage(
+          `No se pudo leer el récord local: ${errorText(error)}`,
+        );
       })
       .finally(() => {
-        if (mounted) setRecordReady(true);
+        if (mounted) {
+          setRecordReady(true);
+        }
       });
 
     return () => {
@@ -183,627 +586,1072 @@ export default function Odyssey() {
     };
   }, []);
 
-  useFocusEffect(useCallback(() => () => {
-    inputRef.current = {};
-    setGame(current => pauseRun(current));
-  }, []));
+  /* =========================================
+     CICLO DE VIDA
+  ========================================= */
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopPiloting();
+
+        setGame(current =>
+          pauseRun(current),
+        );
+      };
+    }, [stopPiloting, setGame]),
+  );
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') {
-        inputRef.current = {};
-        setGame(current => pauseRun(current));
-      }
-    });
-    return () => subscription.remove();
-  }, []);
+    const subscription =
+      AppState.addEventListener(
+        'change',
+        state => {
+          if (state !== 'active') {
+            stopPiloting();
 
-  useEffect(() => {
-    if (game.status !== 'running' || !isActive) return undefined;
-    let frame = 0;
-    let previous = 0;
-    const advance = (timestamp: number) => {
-      const delta = previous === 0 ? 1 / 60 : (timestamp - previous) / 1000;
-      previous = timestamp;
-      setGame(current => tickRun(current, inputRef.current, delta));
-      frame = requestAnimationFrame(advance);
+            setGame(current =>
+              pauseRun(current),
+            );
+          }
+        },
+      );
+
+    return () => {
+      subscription.remove();
     };
-    frame = requestAnimationFrame(advance);
-    return () => cancelAnimationFrame(frame);
-  }, [game.status, isActive]);
+  }, [stopPiloting, setGame]);
+
+  /* =========================================
+     BUCLE DE SIMULACIÓN
+  ========================================= */
+
+
+
+  /* =========================================
+     GUARDAR RÉCORD LOCAL
+  ========================================= */
 
   useEffect(() => {
-    if (!recordReady || (game.status !== 'won' && game.status !== 'lost')) return;
-    const next = updateMissionRecord(record, game.score, game.samples);
-    if (next === record) {
-      recordSaveKey.current = '';
+    if (
+      !recordReady ||
+      (
+        game.status !== 'won' &&
+        game.status !== 'lost'
+      )
+    ) {
       return;
     }
-    const saveKey = `${game.score}:${game.samples}`;
-    if (recordSaveKey.current === saveKey) return;
+
+    const next = updateMissionRecord(
+      record,
+      game.score,
+      game.samples,
+    );
+
+    if (next === record) {
+      recordSaveKey.current = '';
+
+      return;
+    }
+
+    const saveKey =
+      `${game.score}:${game.samples}`;
+
+    if (
+      recordSaveKey.current === saveKey
+    ) {
+      return;
+    }
+
     recordSaveKey.current = saveKey;
-    AsyncStorage.setItem(RECORD_KEY, JSON.stringify(next))
+
+    AsyncStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify(next),
+    )
       .then(() => {
         setRecord(next);
-        setRecordMessage('Récord guardado en este dispositivo.');
-      })
-      .catch(error => setRecordMessage(`No se pudo guardar el récord local: ${errorText(error)}`));
-  }, [game.samples, game.score, game.status, record, recordReady]);
 
-  const start = () => {
-    inputRef.current = {};
-    setGame(current => startRun(current));
-  };
-  const restart = () => {
-    inputRef.current = {};
-    setGame(createRun(Date.now() | 0));
-  };
-  const changeDirection = (dx: number, dy: number) => {
-    inputRef.current = { dx, dy };
-  };
+        setRecordMessage(
+          'Récord guardado en este dispositivo.',
+        );
+      })
+      .catch(error => {
+        setRecordMessage(
+          `No se pudo guardar el récord local: ${errorText(error)}`,
+        );
+      });
+  }, [
+    game.samples,
+    game.score,
+    game.status,
+    record,
+    recordReady,
+  ]);
+
+  /* =========================================
+     CONTROLES
+  ========================================= */
+
+  function start() {
+    stopPiloting();
+
+    setGame(current =>
+      startRun(current),
+    );
+  }
+
+  function pause() {
+    stopPiloting();
+
+    setGame(current =>
+      pauseRun(current),
+    );
+  }
+
+  function resume() {
+    stopPiloting();
+
+    setGame(current =>
+      resumeRun(current),
+    );
+  }
+
+  function restart() {
+    stopPiloting();
+
+    recordSaveKey.current = '';
+
+    setGame(
+      startRun(
+        createRun(Date.now() | 0),
+      ),
+    );
+  }
+
+  function handleMissionAction() {
+    if (game.status === 'ready') {
+      start();
+    } else if (game.status === 'paused') {
+      resume();
+    } else {
+      restart();
+    }
+  }
+
+  /* =========================================
+     INTERFAZ
+  ========================================= */
 
   return (
     <FeaturePage
+      scrollEnabled={!isPiloting}
       code="COSMOS ODYSSEY / MISIÓN 01"
       title="Asteroid Run"
-      intro="Cruza el corredor de asteroides, conserva la nave y recupera muestras antes de la extracción."
+      intro="Sobrevive al cinturón. Recupera las muestras. Regresa a casa."
     >
+      {/* Identificación de misión */}
+
       <View style={local.missionHeader}>
-        <View>
-          <Text style={styles.code}>AR-01 / CINTURÓN PRINCIPAL</Text>
-          <Text style={local.missionSub}>PILOTAJE DE PROXIMIDAD · DATOS LOCALES</Text>
+        <View style={local.missionIdentity}>
+          <View style={local.missionBadge}>
+            <Text style={local.missionNumber}>
+              01
+            </Text>
+          </View>
+
+          <View style={local.missionInfo}>
+            <Text style={local.missionCode}>
+              CINTURÓN PRINCIPAL
+            </Text>
+
+            <Text style={local.micro}>
+              OPERACIÓN DE EXTRACCIÓN
+            </Text>
+          </View>
         </View>
-        <View style={local.liveTag}>
-          <View style={[local.liveDot, game.status === 'running' && local.liveDotActive]} />
-          <Text style={local.liveText}>{statusLabel(game.status)}</Text>
-        </View>
+
+        <Text style={local.missionDuration}>
+          75 S
+        </Text>
       </View>
+
+      {/* Instrumentos */}
 
       <Hud game={game} />
 
+      {/* Escenario interactivo */}
+
       <View
-        accessibilityRole="image"
-        accessibilityLabel={`Campo de misión. Nave en ${Math.round(game.ship.x * 100)} por ciento horizontal, ${Math.round(game.ship.y * 100)} por ciento vertical. ${game.obstacles.length} asteroides y ${game.samplesInField.length} muestras visibles.`}
-        onLayout={event => {
-          const { width, height } = event.nativeEvent.layout;
-          setFieldSize({ width, height });
-        }}
-        onTouchMove={event => {
-          if (game.status !== 'running' || fieldSize.width === 0 || fieldSize.height === 0) return;
+        testID="odyssey-field"
+        accessible={running}
+        accessibilityRole={
+          running
+            ? 'adjustable'
+            : undefined
+        }
+        accessibilityLabel={
+          `Campo de misión. Nave en ${Math.round(game.ship.x * 100)} por ciento horizontal, ${Math.round(game.ship.y * 100)} por ciento vertical. ${game.obstacles.length} asteroides y ${game.samplesInField.length} muestras visibles.`
+        }
+        accessibilityActions={
+          running
+            ? [
+              {
+                name: 'increment',
+                label: 'Mover nave a la derecha',
+              },
+              {
+                name: 'decrement',
+                label: 'Mover nave a la izquierda',
+              },
+            ]
+            : []
+        }
+        onAccessibilityAction={event => {
+          if (!running) return;
+
+          const action =
+            event.nativeEvent.actionName;
+
+          if (
+            action !== 'increment' &&
+            action !== 'decrement'
+          ) {
+            return;
+          }
+
+          const direction =
+            action === 'increment' ? 1 : -1;
+
           inputRef.current = {
-            x: event.nativeEvent.locationX / fieldSize.width,
-            y: event.nativeEvent.locationY / fieldSize.height,
+            x: clamp(
+              stateRef.current.ship.x + direction * 0.12,
+              SHIP_MARGIN,
+              1 - SHIP_MARGIN,
+            ),
           };
         }}
-        onTouchEnd={() => {
-          inputRef.current = {};
+        onLayout={event => {
+          const { width, height } =
+            event.nativeEvent.layout;
+
+          setFieldSize({
+            width,
+            height,
+          });
         }}
-        style={local.field}
+        onStartShouldSetResponder={
+          () => running
+        }
+        onMoveShouldSetResponder={
+          () => running
+        }
+        onResponderGrant={event => {
+          if (!running) return;
+
+          setPiloting(true);
+
+          dragOrigin.current = {
+            pageX:
+              event.nativeEvent.pageX,
+
+            shipX:
+              stateRef.current.ship.x,
+          };
+
+          inputRef.current = {
+            x: stateRef.current.ship.x,
+          };
+        }}
+        onResponderMove={event => {
+          if (
+            !running ||
+            fieldSize.width <= 0
+          ) {
+            return;
+          }
+
+          const movement =
+            event.nativeEvent.pageX -
+            dragOrigin.current.pageX;
+
+          const target =
+            dragOrigin.current.shipX +
+            movement / fieldSize.width;
+
+          inputRef.current = {
+            x: clamp(
+              target,
+              SHIP_MARGIN,
+              1 - SHIP_MARGIN,
+            ),
+          };
+        }}
+        onResponderRelease={
+          stopPiloting
+        }
+        onResponderTerminate={
+          stopPiloting
+        }
+        onResponderTerminationRequest={
+          () => false
+        }
+        style={[
+          local.field,
+          game.collisionCooldown > 0.45 && {
+            borderColor: color.danger,
+          },
+        ]}
       >
-        <View pointerEvents="none" style={local.nebula} />
-        {stars.map((star, index) => {
-          const offset = reduceMotion ? 0 : game.elapsed * star.speed * 100;
-          const top = (star.y + offset) % 100;
-          return (
+        {/* Motor gráfico Skia */}
+
+        <OdysseyScene
+          scene={scene}
+          width={fieldSize.width}
+          height={fieldSize.height}
+          reduceMotion={reduceMotion}
+        />
+
+        {/* Identificadores de vuelo */}
+
+        <View
+          pointerEvents="none"
+          style={local.fieldHeader}
+        >
+          <Text style={local.fieldCode}>
+            SECTOR / 001
+          </Text>
+
+          <Text style={local.fieldCode}>
+            COSMOS–01
+          </Text>
+        </View>
+
+        {/* Alerta de impacto */}
+
+        {running &&
+          game.collisionCooldown > 0.45 && (
             <View
-              key={index}
               pointerEvents="none"
+              style={local.damageWarning}
+            >
+              <Text style={local.damageText}>
+                IMPACTO / CASCO COMPROMETIDO
+              </Text>
+            </View>
+          )}
+
+        {/* Estado de pilotaje */}
+
+        {running && (
+          <View
+            pointerEvents="none"
+            style={local.fieldFooter}
+          >
+            <View
               style={[
-                local.star,
+                local.pilotDot,
                 {
-                  left: `${star.x}%`,
-                  top: `${top}%`,
-                  width: star.size,
-                  height: star.size,
-                  opacity: 0.45 + (index % 4) * 0.12,
+                  backgroundColor:
+                    isPiloting
+                      ? color.success
+                      : color.ice,
                 },
               ]}
             />
-          );
-        })}
-        <View pointerEvents="none" style={local.fieldMarkerTop}>
-          <Text style={local.fieldMarkerText}>CORREDOR DE TRÁNSITO / 03</Text>
-          <Text style={local.fieldMarkerText}>OBJETIVO: EXTRACCIÓN</Text>
-        </View>
-        {game.particles.map(particle => (
-          <View
-            key={`p-${particle.id}`}
-            pointerEvents="none"
-            style={[
-              local.particle,
-              {
-                left: fieldSize.width * particle.x,
-                top: fieldSize.height * particle.y,
-                opacity: reduceMotion ? 0 : Math.max(0, particle.life / 0.45),
-              },
-            ]}
-          />
-        ))}
-        {game.obstacles.map(obstacle => {
-          const diameter = obstacle.radius * fieldSize.width * 2;
-          return (
-            <View
-              key={obstacle.id}
-              pointerEvents="none"
-              style={[
-                local.asteroid,
-                {
-                  left: fieldSize.width * obstacle.x - diameter / 2,
-                  top: fieldSize.height * obstacle.y - diameter / 2,
-                  width: diameter,
-                  height: diameter,
-                  borderRadius: diameter / 2,
-                },
-              ]}
-            >
-              <View style={local.asteroidFacet} />
-            </View>
-          );
-        })}
-        {game.samplesInField.map(sample => (
-          <View
-            key={`s-${sample.id}`}
-            pointerEvents="none"
-            style={[
-              local.sample,
-              {
-                left: fieldSize.width * sample.x - 8,
-                top: fieldSize.height * sample.y - 8,
-              },
-            ]}
-          />
-        ))}
-        <View
-          pointerEvents="none"
-          style={[
-            local.ship,
-            {
-              left: fieldSize.width * game.ship.x - 17,
-              top: fieldSize.height * game.ship.y - 20,
-            },
-          ]}
-        >
-          <View style={local.shipWingLeft} />
-          <View style={local.shipWingRight} />
-          <View style={local.shipNose} />
-          <View style={local.shipCore} />
-          <View style={local.engineFlare} />
-        </View>
-        {(game.status === 'ready' || game.status === 'paused' || game.status === 'won' || game.status === 'lost') && (
-          <View style={local.fieldOverlay}>
-            <Text style={styles.code}>
-              {game.status === 'ready'
-                ? 'SISTEMAS EN ESPERA'
-                : game.status === 'paused'
-                  ? 'MISIÓN EN PAUSA'
-                  : game.status === 'won'
-                    ? 'EXTRACCIÓN COMPLETADA'
-                    : 'MISIÓN INTERRUMPIDA'}
+
+            <Text style={local.fieldCode}>
+              {isPiloting
+                ? 'PILOTAJE ACTIVO'
+                : 'DESLIZA PARA PILOTAR'}
             </Text>
-            <Text style={local.overlayTitle}>
-              {game.status === 'ready'
-                ? 'Corredor despejado.'
-                : game.status === 'paused'
-                  ? 'A la espera de piloto.'
-                  : game.status === 'won'
-                    ? 'Misión cumplida.'
-                    : 'Integridad comprometida.'}
-            </Text>
-            {game.status === 'ready' && (
-              <Text style={local.overlayText}>Desliza para pilotar. Las muestras restauran energía y suman puntos.</Text>
-            )}
-            {(game.status === 'won' || game.status === 'lost') && (
-              <Text style={local.overlayText}>
-                {game.score.toLocaleString('es')} puntos · {game.samples} muestras científicas
-              </Text>
-            )}
           </View>
+        )}
+
+        {/* Inicio, pausa y resultados */}
+
+        {!running && (
+          <MissionOverlay
+            game={game}
+            onAction={handleMissionAction}
+          />
         )}
       </View>
 
-      <View style={local.controls}>
-        {game.status === 'ready' && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Iniciar misión" onPress={start} style={styles.action}>
-            <Text style={styles.actionText}>INICIAR MISIÓN</Text>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-        )}
-        {game.status === 'running' && (
+      {/* Controles de vuelo */}
+
+      {running ? (
+        <View style={local.flightControls}>
+          <View style={local.controlInfo}>
+            <Text style={local.controlSymbol}>
+              ‹ ─── ›
+            </Text>
+
+            <Text style={local.controlHint}>
+              Arrastra el dedo sobre el escenario
+            </Text>
+          </View>
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Pausar misión"
-            onPress={() => {
-              inputRef.current = {};
-              setGame(current => pauseRun(current));
-            }}
-            style={styles.action}
+            onPress={pause}
+            style={({ pressed }) => [
+              local.pauseButton,
+              pressed && local.pressed,
+            ]}
           >
-            <Text style={styles.actionText}>PAUSAR MISIÓN</Text>
-            <Text style={styles.chevron}>Ⅱ</Text>
+            <Text style={local.pauseIcon}>
+              Ⅱ
+            </Text>
           </Pressable>
-        )}
-        {game.status === 'paused' && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Reanudar misión"
-            onPress={() => setGame(current => resumeRun(current))}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>REANUDAR</Text>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-        )}
-        {(game.status === 'won' || game.status === 'lost') && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Reiniciar misión" onPress={restart} style={styles.action}>
-            <Text style={styles.actionText}>REINICIAR MISIÓN</Text>
-            <Text style={styles.chevron}>↻</Text>
-          </Pressable>
-        )}
-        {game.status === 'running' && (
-          <View style={local.directionPad}>
-            <View style={local.directionRow}>
-              <DirectionButton
-                label="Dirigir nave hacia arriba"
-                glyph="↑"
-                onPressIn={() => changeDirection(0, -1)}
-                onPressOut={() => { inputRef.current = {}; }}
-                onPress={() => setGame(current => tickRun(current, { dy: -1 }, SIMULATION_STEP_SECONDS))}
-              />
+        </View>
+      ) : (
+        <View style={local.instructions}>
+          <Text style={local.instructionsTitle}>
+            PROTOCOLO DE VUELO
+          </Text>
+
+          <View style={local.instructionRow}>
+            <View style={local.instructionIcon}>
+              <Text style={local.instructionSymbol}>
+                ↔
+              </Text>
             </View>
-            <View style={local.directionRow}>
-              <DirectionButton
-                label="Dirigir nave a la izquierda"
-                glyph="←"
-                onPressIn={() => changeDirection(-1, 0)}
-                onPressOut={() => { inputRef.current = {}; }}
-                onPress={() => setGame(current => tickRun(current, { dx: -1 }, SIMULATION_STEP_SECONDS))}
-              />
-              <Text style={local.directionHint}>CONTROL TÁCTIL</Text>
-              <DirectionButton
-                label="Dirigir nave a la derecha"
-                glyph="→"
-                onPressIn={() => changeDirection(1, 0)}
-                onPressOut={() => { inputRef.current = {}; }}
-                onPress={() => setGame(current => tickRun(current, { dx: 1 }, SIMULATION_STEP_SECONDS))}
-              />
-            </View>
-            <View style={local.directionRow}>
-              <DirectionButton
-                label="Dirigir nave hacia abajo"
-                glyph="↓"
-                onPressIn={() => changeDirection(0, 1)}
-                onPressOut={() => { inputRef.current = {}; }}
-                onPress={() => setGame(current => tickRun(current, { dy: 1 }, SIMULATION_STEP_SECONDS))}
-              />
+
+            <View style={local.instructionInfo}>
+              <Text style={local.instructionTitle}>
+                Pilotaje horizontal
+              </Text>
+
+              <Text style={local.instructionText}>
+                Desliza el dedo para mover la nave.
+              </Text>
             </View>
           </View>
+
+          <View style={local.instructionRow}>
+            <View style={local.instructionIcon}>
+              <Text
+                style={[
+                  local.instructionSymbol,
+                  { color: '#75DFB5' },
+                ]}
+              >
+                ◇
+              </Text>
+            </View>
+
+            <View style={local.instructionInfo}>
+              <Text style={local.instructionTitle}>
+                Recuperación de muestras
+              </Text>
+
+              <Text style={local.instructionText}>
+                Cada cristal aporta 200 puntos
+                y recupera energía.
+              </Text>
+            </View>
+          </View>
+
+          <View style={local.instructionRow}>
+            <View style={local.instructionIcon}>
+              <Text
+                style={[
+                  local.instructionSymbol,
+                  { color: color.danger },
+                ]}
+              >
+                !
+              </Text>
+            </View>
+
+            <View style={local.instructionInfo}>
+              <Text style={local.instructionTitle}>
+                Evita las colisiones
+              </Text>
+
+              <Text style={local.instructionText}>
+                Los impactos dañan el casco
+                y consumen energía.
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Récord personal */}
+
+      <View style={local.record}>
+        <View style={local.recordHeader}>
+          <Text style={local.hudCode}>
+            ARCHIVO / RÉCORD PERSONAL
+          </Text>
+
+          <Text style={local.localLabel}>
+            LOCAL
+          </Text>
+        </View>
+
+        <View style={local.recordStats}>
+          <View>
+            <Text style={local.recordScore}>
+              {record.bestScore.toLocaleString('es')}
+            </Text>
+
+            <Text style={local.micro}>
+              MEJOR PUNTUACIÓN
+            </Text>
+          </View>
+
+          <View style={local.recordSamples}>
+            <Text style={local.recordSampleValue}>
+              {record.bestSamples}
+            </Text>
+
+            <Text style={local.micro}>
+              MUESTRAS
+            </Text>
+          </View>
+        </View>
+
+        {!!recordMessage && (
+          <Text
+            accessibilityRole="alert"
+            style={local.recordMessage}
+          >
+            {recordMessage}
+          </Text>
         )}
       </View>
 
-      <View style={local.recordPanel}>
-        <Text style={styles.code}>REGISTRO LOCAL / SIN CUENTA</Text>
-        <Text style={local.recordValue}>{record.bestScore.toLocaleString('es')} PTS</Text>
-        <Text style={local.recordDetail}>MEJOR RUTA · {record.bestSamples} MUESTRAS</Text>
-        {!!recordMessage && <Text accessibilityRole="alert" style={local.recordMessage}>{recordMessage}</Text>}
-      </View>
       <Text style={local.disclaimer}>
-        Las velocidades y el campo son una simulación de juego, no una predicción orbital científica.
+        Experiencia de entretenimiento.
+        Las velocidades y trayectorias
+        no representan una simulación
+        orbital científica.
       </Text>
     </FeaturePage>
   );
 }
 
-function statusLabel(status: AsteroidRunState['status']) {
-  if (status === 'ready') return 'LISTA';
-  if (status === 'running') return 'EN CURSO';
-  if (status === 'paused') return 'PAUSA';
-  if (status === 'won') return 'COMPLETADA';
-  return 'INTERRUMPIDA';
-}
+/* =========================================
+   ESTILOS
+========================================= */
 
 const local = StyleSheet.create({
-  missionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  missionSub: {
-    color: color.muted,
-    fontFamily: font.mono,
-    fontSize: 8,
-    letterSpacing: 0.7,
-    marginTop: 4,
-  },
-  liveTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderColor: color.line,
-    paddingHorizontal: 7,
-    paddingVertical: 5,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: color.muted,
-  },
-  liveDotActive: {
-    backgroundColor: color.success,
-  },
-  liveText: {
-    color: color.muted,
-    fontFamily: font.mono,
-    fontSize: 8,
-  },
-  hud: {
-    gap: 6,
-    padding: space.md,
-    borderLeftWidth: 2,
-    borderLeftColor: color.ice,
-    backgroundColor: '#0A1220',
-  },
-  hudLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  meterValue: {
-    color: color.text,
-    fontFamily: font.monoMedium,
-    fontSize: typeScale.label,
-  },
-  meter: {
-    height: 4,
-    overflow: 'hidden',
-    backgroundColor: '#27364D',
-  },
-  meterFill: {
-    height: '100%',
-  },
-  stats: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingTop: space.xs,
-  },
-  statValue: {
-    color: color.text,
-    fontFamily: font.monoMedium,
-    fontSize: typeScale.body,
-    marginTop: 3,
-  },
-  progressTrack: {
-    height: 2,
-    backgroundColor: '#26364C',
-    marginTop: space.xs,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: color.ice,
-  },
-  field: {
-    width: '100%',
-    maxWidth: 480,
-    aspectRatio: 0.72,
-    alignSelf: 'center',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#58718C',
-    backgroundColor: '#050A13',
-  },
-  nebula: {
-    position: 'absolute',
-    width: '130%',
-    height: '75%',
-    top: '12%',
-    left: '-15%',
-    backgroundColor: '#253F6B22',
-    borderRadius: 300,
-  },
-  star: {
-    position: 'absolute',
-    borderRadius: 4,
-    backgroundColor: '#CFEDFF',
-  },
-  fieldMarkerTop: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    right: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 5,
-  },
-  fieldMarkerText: {
-    color: '#A6C0DA',
-    fontFamily: font.mono,
-    fontSize: 7,
-  },
-  asteroid: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#857563',
-    borderWidth: 1,
-    borderColor: '#D5B77E',
-    shadowColor: '#D5B77E',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-  },
-  asteroidFacet: {
-    width: '35%',
-    height: '35%',
-    borderRadius: 20,
-    backgroundColor: '#4A4850',
-    transform: [{ translateX: 2 }, { translateY: -2 }],
-  },
-  sample: {
-    position: 'absolute',
-    width: 16,
-    height: 16,
-    borderWidth: 1,
-    borderColor: '#D7F9FF',
-    backgroundColor: '#63D8FF88',
-    borderRadius: 3,
-    transform: [{ rotate: '45deg' }],
-    shadowColor: color.ice,
-    shadowOpacity: 0.8,
-    shadowRadius: 9,
-  },
-  particle: {
-    position: 'absolute',
-    width: 3,
-    height: 8,
-    borderRadius: 2,
-    backgroundColor: '#63D8FF',
-  },
-  ship: {
-    position: 'absolute',
-    width: 34,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shipNose: {
-    position: 'absolute',
-    top: 0,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 9,
-    borderRightWidth: 9,
-    borderBottomWidth: 25,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#D9F5FF',
-  },
-  shipCore: {
-    position: 'absolute',
-    top: 14,
-    width: 10,
-    height: 17,
-    borderRadius: 5,
-    backgroundColor: '#63D8FF',
-    borderWidth: 1,
-    borderColor: '#F3FCFF',
-  },
-  shipWingLeft: {
-    position: 'absolute',
-    top: 20,
-    left: 1,
-    width: 12,
-    height: 9,
-    backgroundColor: '#4777FF',
-    transform: [{ skewY: '-22deg' }],
-  },
-  shipWingRight: {
-    position: 'absolute',
-    top: 20,
-    right: 1,
-    width: 12,
-    height: 9,
-    backgroundColor: '#4777FF',
-    transform: [{ skewY: '22deg' }],
-  },
-  engineFlare: {
-    position: 'absolute',
-    bottom: 1,
-    width: 4,
-    height: 8,
-    borderRadius: 2,
-    backgroundColor: '#FFC86B',
-  },
-  fieldOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-    backgroundColor: '#050A13C9',
-    gap: space.sm,
-  },
-  overlayTitle: {
-    color: color.text,
-    fontFamily: font.bold,
-    fontSize: 24,
-    textAlign: 'center',
-  },
-  overlayText: {
-    color: color.muted,
-    fontFamily: font.regular,
-    fontSize: typeScale.label,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  controls: {
-    gap: space.sm,
-  },
-  directionPad: {
-    alignItems: 'center',
-    gap: 3,
-    paddingTop: space.xs,
-  },
-  directionRow: {
-    minHeight: 46,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  directionButton: {
-    width: layout.minimumTouchTarget,
-    height: layout.minimumTouchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: '#101827',
-  },
-  directionPressed: {
-    borderColor: color.ice,
-    backgroundColor: '#18253D',
-  },
-  directionGlyph: {
-    color: color.ice,
-    fontFamily: font.monoMedium,
-    fontSize: 20,
-  },
-  directionHint: {
-    width: 104,
-    color: color.muted,
-    fontFamily: font.mono,
-    fontSize: 8,
-    textAlign: 'center',
-  },
-  recordPanel: {
-    gap: 4,
-    padding: space.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: color.line,
-    backgroundColor: '#0A1220',
-  },
-  recordValue: {
-    color: color.ice,
-    fontFamily: font.monoMedium,
-    fontSize: 25,
-    marginTop: 4,
-  },
-  recordDetail: {
+  micro: {
     color: color.muted,
     fontFamily: font.mono,
     fontSize: 9,
+    letterSpacing: 0.4,
   },
+
+  missionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+
+  missionIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  missionBadge: {
+    width: 43,
+    height: 43,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#537DFF55',
+    backgroundColor: '#537DFF15',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  missionNumber: {
+    color: color.ice,
+    fontFamily: font.monoMedium,
+    fontSize: 19,
+  },
+
+  missionInfo: {
+    flex: 1,
+    gap: 5,
+  },
+
+  missionCode: {
+    color: color.text,
+    fontFamily: font.monoMedium,
+    fontSize: 11,
+  },
+
+  missionDuration: {
+    color: color.ice,
+    fontFamily: font.mono,
+    fontSize: 10,
+  },
+
+  hud: {
+    padding: 13,
+    gap: 13,
+    borderWidth: 1,
+    borderColor: color.line,
+    borderRadius: 14,
+    backgroundColor: '#0A1220',
+  },
+
+  hudHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+
+  hudCode: {
+    color: color.ice,
+    fontFamily: font.mono,
+    fontSize: 9,
+    letterSpacing: 0.5,
+  },
+
+  liveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 5,
+  },
+
+  statDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: color.line,
+  },
+
+  score: {
+    color: color.ice,
+    fontFamily: font.monoMedium,
+    fontSize: 23,
+    fontVariant: ['tabular-nums'],
+  },
+
+  statValue: {
+    color: color.text,
+    fontFamily: font.monoMedium,
+    fontSize: 21,
+    fontVariant: ['tabular-nums'],
+  },
+
+  meters: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+
+  meter: {
+    flex: 1,
+    gap: 6,
+  },
+
+  meterHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  meterValue: {
+    fontFamily: font.monoMedium,
+    fontSize: 10,
+  },
+
+  meterTrack: {
+    height: 5,
+    flexDirection: 'row',
+    gap: 2,
+  },
+
+  meterSegment: {
+    flex: 1,
+    borderRadius: 1,
+  },
+
+  routeTrack: {
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: '#26364C',
+    overflow: 'hidden',
+  },
+
+  routeFill: {
+    height: '100%',
+    backgroundColor: color.ice,
+  },
+
+  routeLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -7,
+  },
+
+  field: {
+    width: '100%',
+    maxWidth: 480,
+    aspectRatio: 0.78,
+    minHeight: 340,
+    alignSelf: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#304A68',
+    borderRadius: 18,
+    backgroundColor: '#03050D',
+  },
+
+  fieldHeader: {
+    position: 'absolute',
+    top: 25,
+    left: 24,
+    right: 24,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+
+  fieldCode: {
+    color: '#A3BBD5',
+    fontFamily: font.mono,
+    fontSize: 8,
+    letterSpacing: 0.8,
+  },
+
+  fieldFooter: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+
+  pilotDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+
+  damageWarning: {
+    position: 'absolute',
+    top: 47,
+    left: 20,
+    right: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    backgroundColor: '#FF667A22',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#FF667A55',
+  },
+
+  damageText: {
+    color: color.danger,
+    fontFamily: font.monoMedium,
+    fontSize: 8,
+    textAlign: 'center',
+  },
+
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    backgroundColor: '#030711CC',
+    gap: 13,
+  },
+
+  overlayOrbit: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  overlayOrbitInner: {
+    position: 'absolute',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+  },
+
+  overlaySymbol: {
+    fontSize: 32,
+    fontFamily: font.regular,
+  },
+
+  overlayCode: {
+    fontFamily: font.monoMedium,
+    fontSize: 9,
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+
+  overlayTitle: {
+    color: color.text,
+    fontFamily: font.bold,
+    fontSize: 27,
+    lineHeight: 32,
+    letterSpacing: -0.7,
+    textAlign: 'center',
+  },
+
+  overlayDescription: {
+    color: color.muted,
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 260,
+  },
+
+  primaryButton: {
+    width: '100%',
+    maxWidth: 260,
+    minHeight: 53,
+    marginTop: 5,
+    paddingHorizontal: 17,
+    borderWidth: 1,
+    borderRadius: 11,
+    backgroundColor: '#172D48',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  primaryButtonText: {
+    color: color.text,
+    fontFamily: font.semibold,
+    fontSize: 15,
+  },
+
+  primaryButtonIcon: {
+    fontSize: 27,
+    fontFamily: font.regular,
+  },
+
+  result: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 5,
+  },
+
+  resultScore: {
+    fontFamily: font.bold,
+    fontSize: 37,
+  },
+
+  resultDetails: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 28,
+    marginTop: 8,
+  },
+
+  resultItem: {
+    alignItems: 'center',
+    gap: 5,
+  },
+
+  resultValue: {
+    color: color.text,
+    fontFamily: font.monoMedium,
+    fontSize: 18,
+  },
+
+  flightControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  controlInfo: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+
+  controlSymbol: {
+    color: color.ice,
+    fontFamily: font.mono,
+    fontSize: 17,
+    letterSpacing: 3,
+  },
+
+  controlHint: {
+    color: color.muted,
+    fontFamily: font.regular,
+    fontSize: 11,
+    textAlign: 'center',
+  },
+
+  pauseButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.deep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  pauseIcon: {
+    color: color.ice,
+    fontSize: 23,
+  },
+
+  instructions: {
+    padding: 15,
+    gap: 15,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.deep,
+  },
+
+  instructionsTitle: {
+    color: color.ice,
+    fontFamily: font.mono,
+    fontSize: 10,
+    letterSpacing: 1,
+  },
+
+  instructionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  instructionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: '#111C2F',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  instructionSymbol: {
+    color: color.ice,
+    fontSize: 24,
+  },
+
+  instructionInfo: {
+    flex: 1,
+    gap: 4,
+  },
+
+  instructionTitle: {
+    color: color.text,
+    fontFamily: font.semibold,
+    fontSize: 13,
+  },
+
+  instructionText: {
+    color: color.muted,
+    fontFamily: font.regular,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+
+  record: {
+    padding: 15,
+    gap: 15,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.deep,
+  },
+
+  recordHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+
+  localLabel: {
+    color: color.success,
+    fontFamily: font.mono,
+    fontSize: 9,
+  },
+
+  recordStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  recordScore: {
+    color: color.ice,
+    fontFamily: font.bold,
+    fontSize: 34,
+  },
+
+  recordSamples: {
+    alignItems: 'flex-end',
+    gap: 5,
+  },
+
+  recordSampleValue: {
+    color: color.text,
+    fontFamily: font.monoMedium,
+    fontSize: 25,
+  },
+
   recordMessage: {
     color: color.warning,
     fontFamily: font.regular,
-    fontSize: typeScale.micro,
+    fontSize: 10,
     lineHeight: 16,
   },
+
   disclaimer: {
-    color: color.muted,
+    color: color.subtle,
     fontFamily: font.regular,
-    fontSize: typeScale.micro,
+    fontSize: 10,
     lineHeight: 17,
+  },
+
+  pressed: {
+    opacity: 0.7,
   },
 });

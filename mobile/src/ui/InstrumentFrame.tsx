@@ -1,63 +1,129 @@
+
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { color, space } from '../design/theme';
 
-type Props = { label: string; children: ReactNode };
+import { color, font, space } from '../design/theme';
 
-// Marco tipo visor con esquinas y rótulo. Solo el contenido interior es accesible.
-export function InstrumentFrame({ label, children }: Props) {
+type Props = {
+  label: string;
+  children: ReactNode;
+};
+
+export function InstrumentFrame({
+  label,
+  children,
+}: Props) {
   return (
-    <View style={frame.root}>
+    <View style={local.root}>
       <View
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={frame.header}
+        style={local.header}
       >
-        <Text style={frame.label}>{label}</Text>
+        <View style={local.indicator} />
+
+        <Text style={local.label}>
+          {label}
+        </Text>
+
+        <View style={local.headerLine} />
       </View>
-      <View style={frame.body}>
+
+      <View style={local.body}>
         {children}
+
         <View
           pointerEvents="none"
           accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={[frame.corner, frame.topLeft]}
-        />
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={[frame.corner, frame.topRight]}
-        />
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={[frame.corner, frame.bottomLeft]}
-        />
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={[frame.corner, frame.bottomRight]}
-        />
+          importantForAccessibility="no-hide-descendants"
+          style={local.overlay}
+        >
+          <View style={[local.corner, local.topLeft]} />
+          <View style={[local.corner, local.topRight]} />
+          <View style={[local.corner, local.bottomLeft]} />
+          <View style={[local.corner, local.bottomRight]} />
+        </View>
       </View>
     </View>
   );
 }
 
-const SIZE = 18;
-const WIDTH = 2;
+const local = StyleSheet.create({
+  root: {
+    gap: space.sm,
+  },
 
-const frame = StyleSheet.create({
-  root: { gap: space.sm },
-  header: { flexDirection: 'row', alignItems: 'center' },
-  label: { color: color.muted, fontFamily: 'monospace', letterSpacing: 1.8, fontSize: 12 },
-  body: { backgroundColor: color.void, borderColor: color.line, borderWidth: 1 },
-  corner: { position: 'absolute', width: SIZE, height: SIZE, borderColor: color.ice },
-  topLeft: { top: 0, left: 0, borderTopWidth: WIDTH, borderLeftWidth: WIDTH },
-  topRight: { top: 0, right: 0, borderTopWidth: WIDTH, borderRightWidth: WIDTH },
-  bottomLeft: { bottom: 0, left: 0, borderBottomWidth: WIDTH, borderLeftWidth: WIDTH },
-  bottomRight: { bottom: 0, right: 0, borderBottomWidth: WIDTH, borderRightWidth: WIDTH },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+
+  indicator: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.ice,
+  },
+
+  label: {
+    color: color.muted,
+    fontFamily: font.mono,
+    letterSpacing: 1.1,
+    fontSize: 10,
+    flexShrink: 1,
+  },
+
+  headerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: color.line,
+  },
+
+  body: {
+    position: 'relative',
+    backgroundColor: 'transparent',
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+
+  overlay: {
+    ...StyleSheet.absoluteFill,
+  },
+
+  corner: {
+    position: 'absolute',
+    width: 13,
+    height: 13,
+    borderColor: '#81DFFF65',
+  },
+
+  topLeft: {
+    top: 8,
+    left: 8,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+  },
+
+  topRight: {
+    top: 8,
+    right: 8,
+    borderTopWidth: 1,
+    borderRightWidth: 1,
+  },
+
+  bottomLeft: {
+    bottom: 8,
+    left: 8,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+  },
+
+  bottomRight: {
+    bottom: 8,
+    right: 8,
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+  },
 });

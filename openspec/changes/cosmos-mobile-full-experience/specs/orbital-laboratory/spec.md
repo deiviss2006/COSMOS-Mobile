@@ -35,6 +35,14 @@ El Laboratorio SHALL permitir activar y cambiar capas del escáner sobre el elem
 - **WHEN** la capa representa brillo, señal o intensidad artística
 - **THEN** la interfaz la identifica como ilustrativa y no la presenta como lectura instrumental real
 
+#### Scenario: Barrido sobre geometría tridimensional
+- **WHEN** el escáner se activa sobre un cuerpo con R3F/Expo GL disponible
+- **THEN** la retícula, los paralelos y el barrido luminoso se proyectan sobre una esfera y permanecen sincronizados con la orientación y escala del modelo
+
+#### Scenario: Barrido durante rotación o zoom
+- **WHEN** la persona rota o ajusta la escala del cuerpo durante el escaneo
+- **THEN** las capas permanecen en la transformación del mismo grupo esférico y no se convierten en líneas planas independientes
+
 ### Requirement: Operación accesible del laboratorio
 Los selectores, intercambio de cuerpos y controles del escáner SHALL ser accesibles y utilizables sin gestos precisos; el modo de movimiento reducido SHALL conservar el estado final de cada capa sin barridos continuos.
 

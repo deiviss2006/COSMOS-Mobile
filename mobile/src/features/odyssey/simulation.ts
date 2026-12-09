@@ -1,3 +1,4 @@
+
 export type RunStatus = 'ready' | 'running' | 'paused' | 'won' | 'lost';
 
 export type RunObstacle = {
@@ -50,6 +51,8 @@ export type RunInput = {
 
 export const EXTRACTION_SECONDS = 75;
 export const SIMULATION_STEP_SECONDS = 1 / 30;
+export const SHIP_Y = 0.84;
+export const SHIP_MARGIN = 0.12;
 const ENERGY_DRAIN_PER_SECOND = 0.75;
 const COLLISION_ENERGY_LOSS = 22;
 
@@ -75,7 +78,7 @@ export function createRun(seed = 0xC05A05): AsteroidRunState {
     energy: 100,
     integrity: 100,
     samples: 0,
-    ship: { x: 0.5, y: 0.78 },
+    ship: { x: 0.5, y: SHIP_Y },
     obstacles: [],
     samplesInField: [],
     particles: [],
@@ -113,16 +116,14 @@ export function tickRun(
   const dt = Math.min(delta, 0.1);
   const elapsed = current.elapsed + dt;
   const difficulty = 1 + Math.min(elapsed / 26, 3.2);
-  const shipSpeed = 1.2 * dt;
+  const shipSpeed = 3.5 * dt;
   const desiredX = input.x === undefined
-    ? current.ship.x + (Number.isFinite(input.dx) ? input.dx ?? 0 : 0) * shipSpeed
+    ? current.ship.x + clamp(Number.isFinite(input.dx) ? input.dx ?? 0 : 0, -1, 1) * shipSpeed
     : Number.isFinite(input.x) ? input.x : current.ship.x;
-  const desiredY = input.y === undefined
-    ? current.ship.y + (Number.isFinite(input.dy) ? input.dy ?? 0 : 0) * shipSpeed
-    : Number.isFinite(input.y) ? input.y : current.ship.y;
+  const targetX = clamp(desiredX, SHIP_MARGIN, 1 - SHIP_MARGIN);
   const ship = {
-    x: clamp(desiredX, 0.055, 0.945),
-    y: clamp(desiredY, 0.12, 0.91),
+    x: clamp(current.ship.x + clamp(targetX - current.ship.x, -shipSpeed, shipSpeed), SHIP_MARGIN, 1 - SHIP_MARGIN),
+    y: SHIP_Y,
   };
   let nextId = current.nextId;
   let obstacleSpawn = current.obstacleSpawn - dt;

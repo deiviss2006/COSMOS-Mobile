@@ -1,20 +1,28 @@
+
 import { StyleSheet } from 'react-native';
 
 export const color = {
-  void: '#05070D',
-  deep: '#090E19',
-  panel: '#101827',
-  panelPressed: '#18253D',
-  orbit: '#4777FF',
-  orbitLine: '#4777FF66',
-  ice: '#63D8FF',
-  star: '#E8EDF5',
-  text: '#E8EDF5',
-  muted: '#B3C3D6',
-  line: '#344259',
-  success: '#58D6A9',
+  void: '#050810',
+  deep: '#0A101C',
+  panel: '#101A2C',
+  panelPressed: '#192943',
+  orbit: '#537DFF',
+  orbitLine: '#537DFF45',
+  ice: '#81DFFF',
+  star: '#EDF3FC',
+  text: '#EDF3FC',
+  muted: '#9BAAC1',
+  line: '#233249',
+
+  success: '#75DFB5',
   warning: '#F2C879',
   danger: '#FF667A',
+
+  violet: '#8C7CFF',
+  solar: '#FFB45E',
+  glass: '#101A2CBF',
+  glow: '#537DFF18',
+  subtle: '#647895',
   transparent: 'transparent',
 };
 
@@ -39,8 +47,8 @@ export const space = {
 
 export const typeScale = {
   micro: 10,
-  label: 12,
-  body: 16,
+  label: 11,
+  body: 15,
   subtitle: 24,
   title: 38,
   display: 48,
@@ -48,8 +56,16 @@ export const typeScale = {
 
 export const layout = {
   maxContentWidth: 640,
-  pageGutter: space.lg,
+  pageGutter: 20,
   minimumTouchTarget: 48,
+} as const;
+
+export const radius = {
+  sm: 6,
+  md: 12,
+  lg: 20,
+  xl: 28,
+  full: 999,
 } as const;
 
 export const styles = StyleSheet.create({
@@ -59,7 +75,7 @@ export const styles = StyleSheet.create({
   },
 
   content: {
-    paddingHorizontal: space.lg,
+    paddingHorizontal: layout.pageGutter,
     paddingTop: space.md,
     paddingBottom: space.xl,
     gap: space.lg,
@@ -80,21 +96,21 @@ export const styles = StyleSheet.create({
   code: {
     color: color.ice,
     fontFamily: font.mono,
-    letterSpacing: 1.6,
+    letterSpacing: 1.4,
     fontSize: typeScale.label,
   },
 
   codeMuted: {
     color: color.muted,
     fontFamily: font.mono,
-    letterSpacing: 1.4,
+    letterSpacing: 0.8,
     fontSize: typeScale.label,
   },
 
   label: {
     color: color.muted,
     fontFamily: font.monoMedium,
-    letterSpacing: 1.8,
+    letterSpacing: 1.2,
     fontSize: typeScale.label,
   },
 
@@ -102,7 +118,7 @@ export const styles = StyleSheet.create({
     color: color.text,
     fontFamily: font.bold,
     fontSize: typeScale.title,
-    lineHeight: 44,
+    lineHeight: 43,
     letterSpacing: -1.8,
   },
 
@@ -110,7 +126,7 @@ export const styles = StyleSheet.create({
     color: color.text,
     fontFamily: font.bold,
     fontSize: typeScale.display,
-    lineHeight: 54,
+    lineHeight: 52,
     letterSpacing: -2.5,
   },
 
@@ -118,14 +134,15 @@ export const styles = StyleSheet.create({
     color: color.text,
     fontFamily: font.semibold,
     fontSize: typeScale.subtitle,
-    lineHeight: 30,
+    lineHeight: 29,
+    letterSpacing: -0.6,
   },
 
   body: {
     color: color.muted,
     fontFamily: font.regular,
     fontSize: typeScale.body,
-    lineHeight: 25,
+    lineHeight: 23,
   },
 
   section: {
@@ -140,11 +157,10 @@ export const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: color.panel,
+    backgroundColor: color.glass,
     borderColor: color.line,
     borderWidth: 1,
-    borderLeftWidth: 3,
-    borderLeftColor: color.orbit,
+    borderRadius: radius.md,
     padding: space.md,
     gap: space.md,
   },
@@ -153,7 +169,8 @@ export const styles = StyleSheet.create({
     color: color.text,
     fontFamily: font.semibold,
     fontSize: 21,
-    lineHeight: 28,
+    lineHeight: 27,
+    letterSpacing: -0.4,
   },
 
   field: {
@@ -161,27 +178,27 @@ export const styles = StyleSheet.create({
   },
 
   action: {
-    minHeight: layout.minimumTouchTarget + space.sm,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingVertical: space.sm,
     backgroundColor: color.panel,
-    borderColor: color.line,
+    borderColor: color.orbitLine,
     borderWidth: 1,
-    borderLeftWidth: 3,
-    borderLeftColor: color.ice,
+    borderRadius: radius.md,
   },
 
   actionPressed: {
     backgroundColor: color.panelPressed,
+    borderColor: color.ice,
   },
 
   actionText: {
     color: color.text,
     fontFamily: font.semibold,
-    fontSize: 18,
+    fontSize: 17,
   },
 
   chevron: {

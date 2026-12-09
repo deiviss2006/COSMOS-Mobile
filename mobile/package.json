@@ -66,6 +66,7 @@
     "moduleNameMapper": {
       "^@shopify/react-native-skia$": "<rootDir>/tests/mocks/skia.js",
       "^@react-three/fiber/native$": "<rootDir>/tests/mocks/r3f-native.js",
+      "^three$": "<rootDir>/tests/mocks/three.js",
       "^react-native-reanimated$": "<rootDir>/tests/mocks/reanimated-router.js",
       "^react-native-reanimated/mock$": "<rootDir>/tests/mocks/reanimated.js"
     }
